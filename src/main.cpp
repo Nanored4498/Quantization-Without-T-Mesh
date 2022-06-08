@@ -1,8 +1,6 @@
 #include "obj.h"
 #include "reduction_matrix.h"
 
-#include <iostream>
-
 using namespace std;
 
 int main(int argc, const char* argv[]) {
@@ -11,6 +9,7 @@ int main(int argc, const char* argv[]) {
 		return 1;
 	}
 	auto [m, seamless] = readObj(argv[1]);
+	compute_jumps(m, seamless);
 	writeObj("out.obj", m, seamless);
 
 	return 0;

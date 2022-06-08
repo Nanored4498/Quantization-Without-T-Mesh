@@ -1,5 +1,7 @@
 #pragma once
 
+#include "obj.h"
+
 #include <vector>
 #include <numeric>
 #include <cstdio>
@@ -104,3 +106,7 @@ private:
 	void sub(LinExpr &e, int ref);
 	// std::pair<int, int> compact();
 };
+
+//////////////////////////////////////////////////////
+
+void compute_jumps(const Mesh &m, std::vector<vec2> &uv);

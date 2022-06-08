@@ -1,5 +1,6 @@
 #pragma once
 
+#include <iostream>
 #include <cmath>
 
 template<int D, typename V>
@@ -29,6 +30,13 @@ public:
 	inline double norm2() const { double n2 = 0.; for(int i = 0; i < D; ++i) n2 += (*this)[i]*(*this)[i]; return n2; }
 	inline double norm() const { return std::sqrt(norm2()); }
 	inline V& normalize() { return *this *= 1. / norm(); }
+
+	// Print
+	friend std::ostream& operator<<(std::ostream &stream, const vec_base &v) {
+		stream << '(' << v[0];
+		for(int i = 1; i < D; ++i) stream << ", " << v[i];
+		return stream << ')';
+	}
 };
 
 struct vec2 : vec_base<2, vec2> {

@@ -1,9 +1,6 @@
 #include "reduction_matrix.h"
 
-#include "obj.h"
-
 #include <algorithm>
-#include <cassert>
 
 using namespace std;
 
@@ -60,51 +57,53 @@ void ReductionBuilder::addEquality(LinExpr &e) {
 vector<double> getAngleInFacet(const Mesh &m) {
 	vector<double> angleInFacet(m.ncorners(), 0.);
 	for(int f : m.facets()) {
-		vec3 ref = m.points[m.v(f, 0)];
+		vec3 ref = m.geom(m.h(f, 0));
 		ref.normalize();
 		for(int i : {1, 2}) {
 			const vec3 e = m.geom(m.h(f, i));
 			angleInFacet[m.h(f, i)] = acos( (ref * e) / e.norm() );
 		}
+		angleInFacet[m.h(f, 2)] *= -1.;
 	}
 	return angleInFacet;
 }
 
-vector<vec2> getAlpha(const Mesh &m, const vector<vec2> &uv, const std::vector<double> &angleInFacet) {
-	std::vector<vec2> alpha(m.nfacets());
+vector<vec2> getAlpha(const Mesh &m, const vector<vec2> &uv, const vector<double> &angleInFacet) {
+	vector<vec2> alpha(m.nfacets());
 	for(int f : m.facets()) {
 		const double l0 = m.geom(m.h(f, 0)).norm();
 		const vec2 diff0 = uv[m.h(f, 1)] - uv[m.h(f, 0)];
-		const vec2 diff1 = uv[m.h(f, 2)] - uv[m.h(f, 0)];
 		const double ca = diff0[0] / l0;
 		const double cb = diff0[1] / l0;
 		const double l1 = - m.geom(m.h(f, 2)).norm();
-		const double c1 = l1 * std::cos(angleInFacet[3*f+2]), s1 = l1 * std::sin(angleInFacet[3*f+2]);
+		const double c1 = l1 * cos(angleInFacet[3*f+2]), s1 = l1 * sin(angleInFacet[3*f+2]);
+		const vec2 diff1 = uv[m.h(f, 2)] - uv[m.h(f, 0)];
 		const double sa = (diff1[0] - ca*c1) / s1;
 		const double sb = (diff1[1] - cb*c1) / s1;
-		alpha[f].x = std::atan2(sa, ca);
-		alpha[f].y = std::atan2(sb, cb);
+		alpha[f].x = atan2(sa, ca);
+		alpha[f].y = atan2(sb, cb);
 		if(alpha[f].y <= alpha[f].x) alpha[f].y += 2.*M_PI;
-		assert(alpha[f].x < alpha[f].y && alpha[f].y <= alpha[f].x + M_PI);
 	}
 	return alpha;
 }
 
-/*
-void alpha2UV(Param &param, const std::vector<vec2> &alpha, const std::vector<double> &angleInFacet) {
-	FOR(f, param.m.nfacets()) {
-		const double ca = std::cos(alpha[f][0]), sa = std::sin(alpha[f][0]);
-		const double cb = std::cos(alpha[f][1]), sb = std::sin(alpha[f][1]);
-		const double l0 = param.sc.geom(3*f).norm();
-		param.ff[f][0][0] = ca * l0;
-		param.ff[f][0][1] = cb * l0;
-		const double l1 = - param.sc.geom(3*f+2).norm();
-		const double c1 = l1 * std::cos(angleInFacet[3*f+2]), s1 = l1 * std::sin(angleInFacet[3*f+2]);
-		param.ff[f][1][0] = ca * c1 + sa * s1;
-		param.ff[f][1][1] = cb * c1 + sb * s1;
+void alpha2UV(const Mesh &m, const vector<vec2> &alpha, const vector<double> &angleInFacet, vector<vec2> &uv) {
+	for(int f : m.facets()) {
+		const double ca = cos(alpha[f][0]), sa = sin(alpha[f][0]);
+		const double cb = cos(alpha[f][1]), sb = sin(alpha[f][1]);
+		const double l0 = m.geom(m.h(f, 0)).norm();
+		uv[m.h(f, 0)][0] = 0.;
+		uv[m.h(f, 0)][1] = 0.;
+		uv[m.h(f, 1)][0] = ca * l0;
+		uv[m.h(f, 1)][1] = cb * l0;
+		const double l1 = - m.geom(m.h(f, 2)).norm();
+		const double c1 = l1 * cos(angleInFacet[3*f+2]), s1 = l1 * sin(angleInFacet[3*f+2]);
+		uv[m.h(f, 2)][0] = ca * c1 + sa * s1;
+		uv[m.h(f, 2)][1] = cb * c1 + sb * s1;
 	}
 }
 
+/*
 void compute_jumps0(Param &param, const std::vector<double> &angleInFacet, std::vector<vec2> &alpha) {
 	param.zeroPJ.ptr->data.assign(param.m.ncorners(), false);
 	std::vector<bool> seen(param.m.nfacets(), false);
@@ -204,11 +203,11 @@ void compute_jumps0(Param &param, const std::vector<double> &angleInFacet, std::
 		setZero(h2);
 	}
 }
-
-void compute_jumps(Param &param) {
-	vector<double> angleInFacet = getAngleInFacet(param.m, param.sc);
-	vector<vec2> alpha = getAlpha(param, angleInFacet);
-	compute_jumps0(param, angleInFacet, alpha);
-	alpha2UV(param, alpha, angleInFacet);
-}
 */
+
+void compute_jumps(const Mesh &m, vector<vec2> &uv) {
+	vector<double> angleInFacet = getAngleInFacet(m);
+	vector<vec2> alpha = getAlpha(m, uv, angleInFacet);
+	// compute_jumps0(param, angleInFacet, alpha);
+	alpha2UV(m, alpha, angleInFacet, uv);
+}

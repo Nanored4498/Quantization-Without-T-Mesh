@@ -28,12 +28,12 @@ struct Mesh {
 	inline Range facets() const { return Range(0, nfacets()); }
 
 	// Half-edge navigation
-	inline int next(int h) const { return (h+1)%3; }
-	inline int prev(int h) const { return (h+2)%3; }
+	inline int next(int h) const { return h - (h%3) + ((h+1)%3); }
+	inline int prev(int h) const { return h - (h%3) + ((h+2)%3); }
 	// inline int opp(int h) const { return ; }
 
 	// Half-edge geometry
-	inline vec3 geom(int h) const { return points[next(h)] - points[h]; } 
+	inline vec3 geom(int h) const { return points[h2v[next(h)]] - points[h2v[h]]; } 
 
 	inline int h(int f, int i) const { return 3*f+i; } 
 	inline int v(int f, int i) const { return h2v[h(f, i)]; } 
