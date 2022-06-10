@@ -18,6 +18,7 @@ public:
 	// Operators with scalar
 	inline V& operator*=(double x) { for(int i = 0; i < D; ++i) (*this)[i] *= x; return toV(); }
 	inline V operator*(double x) const { return V(toV()) *= x; }
+	inline friend V operator*(double x, const vec_base &v) { return v * x; }
 
 	// Operators with vectors
 	inline V& operator-=(const V& other) { for(int i = 0; i < D; ++i) (*this)[i] -= other[i]; return toV(); }

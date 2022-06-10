@@ -1,6 +1,7 @@
 #include "reduction_matrix.h"
 
 #include <algorithm>
+#include <queue>
 
 using namespace std;
 
@@ -76,7 +77,7 @@ vector<vec2> getAlpha(const Mesh &m, const vector<vec2> &uv, const vector<double
 		const double ca = diff0[0] / l0;
 		const double cb = diff0[1] / l0;
 		const double l1 = - m.geom(m.h(f, 2)).norm();
-		const double c1 = l1 * cos(angleInFacet[3*f+2]), s1 = l1 * sin(angleInFacet[3*f+2]);
+		const double c1 = l1 * cos(angleInFacet[m.h(f, 2)]), s1 = l1 * sin(angleInFacet[m.h(f, 2)]);
 		const vec2 diff1 = uv[m.h(f, 2)] - uv[m.h(f, 0)];
 		const double sa = (diff1[0] - ca*c1) / s1;
 		const double sb = (diff1[1] - cb*c1) / s1;
@@ -97,44 +98,42 @@ void alpha2UV(const Mesh &m, const vector<vec2> &alpha, const vector<double> &an
 		uv[m.h(f, 1)][0] = ca * l0;
 		uv[m.h(f, 1)][1] = cb * l0;
 		const double l1 = - m.geom(m.h(f, 2)).norm();
-		const double c1 = l1 * cos(angleInFacet[3*f+2]), s1 = l1 * sin(angleInFacet[3*f+2]);
+		const double c1 = l1 * cos(angleInFacet[m.h(f, 2)]), s1 = l1 * sin(angleInFacet[m.h(f, 2)]);
 		uv[m.h(f, 2)][0] = ca * c1 + sa * s1;
 		uv[m.h(f, 2)][1] = cb * c1 + sb * s1;
 	}
 }
 
-/*
-void compute_jumps0(Param &param, const std::vector<double> &angleInFacet, std::vector<vec2> &alpha) {
-	param.zeroPJ.ptr->data.assign(param.m.ncorners(), false);
-	std::vector<bool> seen(param.m.nfacets(), false);
+CutGraph compute_cut_graph0(const Mesh &m, const std::vector<double> &angleInFacet, std::vector<vec2> &alpha) {
+	CutGraph cg(m);
+	std::vector<bool> seen(m.nfacets(), false);
 	std::vector<int> Qring;
-	std::vector<int> nz(param.m.nverts(), 0);
-	for(int v : param.m.facets) ++ nz[v];
+	std::vector<int> nz(m.nverts(), 0); // nz[v] is the number of non cut graph half-edges starting at v
+	for(int v : m.h2v) ++ nz[v];
 	const auto setZero = [&](int h)->void {
-		param.jumps[h] = 0;
-		param.zeroPJ[h] = true;
-		int v = param.sc.from(h);
+		cg.isCut[h] = false;
+		cg.jump[h] = 0;
+		const int v = m.h2v[h];
 		if(--nz[v] == 1) Qring.push_back(v);
 	};
-	for(int f_seed = 0; f_seed < param.m.nfacets(); ++f_seed) if(!seen[f_seed]) {
-		std::queue<int> Qtree;
+	for(const int f_seed : m.facets()) if(!seen[f_seed]) {
+		queue<int> Qtree;
 		seen[f_seed] = true;
 		Qtree.push(f_seed);
 		while(!Qtree.empty()) {
-			int f = Qtree.front();
-			Qtree.pop();
-			for(int fc = 0; fc < 3; ++fc) {
-				int h = param.m.corner(f, fc);
-				int h2 = param.sc.opposite(h);
+			const int f = Qtree.front(); Qtree.pop();
+			for(int fc : Range(3)) {
+				const int h = m.h(f, fc);
+				const int h2 = m.opp(h);
 				if(h2 == -1) {
 					setZero(h);
 					continue;
 				}
-				const int f2 = param.sc.facet(h2);
+				const int f2 = m.f(h2);
 				const double theta = angleInFacet[h] - angleInFacet[h2] + M_PI;
-				double best = 1e9;
+				double best = numeric_limits<double>::max();
 				vec2 af = alpha[f] - vec2(theta, theta);
-				FOR(j, 4) {
+				for(const int j : Range(4)) {
 					const vec2 diff = (1. / (2. * M_PI)) * (af - alpha[f2]);
 					const double p = std::round(.5 * (diff.x + diff.y));
 					double d = std::abs(diff.x - p) + std::abs(diff.y - p);
@@ -142,16 +141,16 @@ void compute_jumps0(Param &param, const std::vector<double> &angleInFacet, std::
 					d = std::min(d, std::abs(diff.x - p+1) + std::abs(diff.y - p+1));
 					if(d < best) {
 						best = d;
-						param.jumps[h] = j;
+						cg.jump[h] = j;
 					}
 					std::swap(af.x, af.y);
 					af.y += M_PI;
 				}
 				if(!seen[f2]) {
-					if(param.jumps[h]&1) std::swap(alpha[f2][0], alpha[f2][1]);
-					if((param.jumps[h]+1)&2) alpha[f2][0] -= M_PI;
-					if(param.jumps[h]&2) alpha[f2][1] -= M_PI;
-					if(param.jumps[h]==3) alpha[f2][0] -= 2.*M_PI;
+					if(cg.jump[h]&1) std::swap(alpha[f2][0], alpha[f2][1]);
+					if((cg.jump[h]+1)&2) alpha[f2][0] -= M_PI;
+					if(cg.jump[h]&2) alpha[f2][1] -= M_PI;
+					if(cg.jump[h]==3) alpha[f2][0] -= 2.*M_PI;
 					setZero(h);
 					setZero(h2);
 					seen[f2] = true;
@@ -161,53 +160,51 @@ void compute_jumps0(Param &param, const std::vector<double> &angleInFacet, std::
 		}
 	}
 	// Compute valences
-	FOR(v, param.m.nverts()) {
-		int h = param.sc.v2c[v], bh=-1, obh=-1;
+	for(const int v : m.verts()) {
+		int bh=-1, obh=-1;
 		double ind = 2.*M_PI;
-		do {
-			const int ph = param.sc.prev(h);
+		for(const int h : m.one_ring(v)) {
+			const int ph = m.prev(h);
 			const double corner_angle = M_PI + angleInFacet[ph] - angleInFacet[h];
 			ind += 2*M_PI * round(corner_angle / (2.*M_PI)) - corner_angle;
-			const int oh = param.sc.opposite(h);
+			const int oh = m.opp(h);
 			if(oh == -1) bh = h;
 			else {
-				const int f = param.sc.facet(h), of = param.sc.facet(oh);
+				const int f = m.f(h), of = m.f(oh);
 				const double theta = angleInFacet[h] - angleInFacet[oh] + M_PI;
-				const double rot = alpha[f][0] - alpha[of][param.jumps[h]&1] - theta;
-				const double pj = 2. * round(rot / M_PI) + (param.jumps[h]&1);
+				const double rot = alpha[f][0] - alpha[of][cg.jump[h]&1] - theta;
+				const double pj = 2. * round(rot / M_PI) + (cg.jump[h]&1);
 				ind -= theta + pj*M_PI_2;
 			}
-			if(param.sc.opposite(ph) == -1) obh = ph;
-			h = param.sc.c2c[h];
-		} while(h != param.sc.v2c[v]);
+			if(m.opp(ph) == -1) obh = ph;
+		}
 		if(bh != -1) {
-			const int f = param.sc.facet(bh), of = param.sc.facet(obh);
+			const int f = m.f(bh), of = m.f(obh);
 			const double theta = angleInFacet[bh] - angleInFacet[obh] + M_PI;
 			// TODO: compare the two branch orthogonal to the border
 			const double rot = alpha[f][0] - alpha[of][0] - theta;
 			ind -= theta + round(rot / M_PI_2)*M_PI_2;
 		}
 		ind /= 2.*M_PI;
-		param.valence[v] = 4 - round(4.*ind);
+		cg.valence[v] = 4 - round(4.*ind);
 	}
 	// Remove some edges from cut graph
 	while(!Qring.empty()) {
-		int v = Qring.back();
-		Qring.pop_back();
-		if(param.valence[v] != 4 || param.sc.is_boundary_vert(v)) continue;
-		int h = param.sc.v2c[v];
-		while(param.zeroPJ[h]) h = param.sc.c2c[h];
+		const int v = Qring.back(); Qring.pop_back();
+		if(cg.valence[v] != 4 || m.is_boundary_vert(v)) continue;
+		int h = m.v2h(v);
+		while(!cg.isCut[h]) h = m.next_around_vertex(h);
 		setZero(h);
-		int h2 = param.sc.opposite(h);
-		assert(h2 != -1);
+		const int h2 = m.opp(h);
 		setZero(h2);
 	}
+	return cg;
 }
-*/
 
-void compute_jumps(const Mesh &m, vector<vec2> &uv) {
+CutGraph compute_cut_graph(const Mesh &m, vector<vec2> &uv) {
 	vector<double> angleInFacet = getAngleInFacet(m);
 	vector<vec2> alpha = getAlpha(m, uv, angleInFacet);
-	// compute_jumps0(param, angleInFacet, alpha);
+	CutGraph cg = compute_cut_graph0(m, angleInFacet, alpha);
 	alpha2UV(m, alpha, angleInFacet, uv);
+	return cg;
 }

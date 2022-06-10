@@ -4,8 +4,37 @@
 #include <sstream>
 #include <iomanip>
 #include <limits>
+#include <algorithm>
 
 using namespace std;
+
+void Mesh::compute_opp() {
+	_opp.assign(ncorners(), -1);
+	_v2h.resize(nverts());
+	vector<tuple<int, int, int>> edges;
+	edges.reserve(ncorners());
+	for(const int h : corners()) {
+		int a = h2v[h], b = h2v[next(h)];
+		_v2h[a] = h;
+		if(a > b) swap(a, b);
+		edges.emplace_back(a, b, h);
+	}
+	sort(edges.begin(), edges.end());
+	for(int i = 0; i+1 < (int) edges.size(); ++i) {
+		if(get<0>(edges[i]) != get<0>(edges[i+1]) || get<1>(edges[i]) != get<1>(edges[i+1])) continue;
+		_opp[get<2>(edges[i])] = get<2>(edges[i+1]);
+		_opp[get<2>(edges[i+1])] = get<2>(edges[i]);
+		++ i;
+	}
+	for(const int v : verts()) {
+		const int h0 = _v2h[v];
+		while(true) {
+			const int h = prev_around_vertex(_v2h[v]);
+			if(h == -1 || h == h0) break;
+			_v2h[v] = h;
+		}
+	}
+}
 
 pair<Mesh, vector<vec2>> readObj(const string filename) {
 	vector<vec2> VT;

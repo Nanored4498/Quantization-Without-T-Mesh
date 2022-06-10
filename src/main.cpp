@@ -9,7 +9,8 @@ int main(int argc, const char* argv[]) {
 		return 1;
 	}
 	auto [m, seamless] = readObj(argv[1]);
-	compute_jumps(m, seamless);
+	m.compute_opp();
+	compute_cut_graph(m, seamless);
 	writeObj("out.obj", m, seamless);
 
 	return 0;
