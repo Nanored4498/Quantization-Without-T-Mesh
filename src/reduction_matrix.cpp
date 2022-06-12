@@ -5,6 +5,28 @@
 
 using namespace std;
 
+template<bool SUB>
+LinExpr add(const LinExpr &e1, const LinExpr &e2) {
+	LinExpr ans;
+	int i = 0, j = 0;
+	while(i < (int) e1.size() && j < (int) e2.size()) {
+		if(e1[i].index < e2[j].index) ans.emplace_back(e1[i++]);
+		else if(e1[i].index > e2[j].index) ans.emplace_back(SUB ? -e2[j++] : e2[j++]);
+		else {
+			const double a = SUB ? e1[i].a - e2[j].a : e1[i].a + e2[j].a;
+			if(std::abs(a) > Coeff::EPS) ans.emplace_back(e1[i].index, a);
+			++ i; ++ j;
+		}
+	}
+	ans.coeffs.reserve(ans.size() + e1.size() + e2.size() - (i+j));
+	ans.coeffs.insert(ans.end(), e1.begin()+i, e1.end());
+	if(SUB) { while(j < (int) e2.size()) ans.emplace_back(-e2[j++]); }
+	else ans.coeffs.insert(ans.end(), e2.begin()+j, e2.end());
+	return ans;
+}
+LinExpr LinExpr::operator+(const LinExpr &e) const { return add<false>(*this, e); }
+LinExpr LinExpr::operator-(const LinExpr &e) const { return add<true>(*this, e); }
+
 void ReductionBuilder::sub(LinExpr &e, int ref) {
 	LinExpr new_e;
 	new_e.reserve(e.size());
@@ -88,23 +110,7 @@ vector<vec2> getAlpha(const Mesh &m, const vector<vec2> &uv, const vector<double
 	return alpha;
 }
 
-void alpha2UV(const Mesh &m, const vector<vec2> &alpha, const vector<double> &angleInFacet, vector<vec2> &uv) {
-	for(int f : m.facets()) {
-		const double ca = cos(alpha[f][0]), sa = sin(alpha[f][0]);
-		const double cb = cos(alpha[f][1]), sb = sin(alpha[f][1]);
-		const double l0 = m.geom(m.h(f, 0)).norm();
-		uv[m.h(f, 0)][0] = 0.;
-		uv[m.h(f, 0)][1] = 0.;
-		uv[m.h(f, 1)][0] = ca * l0;
-		uv[m.h(f, 1)][1] = cb * l0;
-		const double l1 = - m.geom(m.h(f, 2)).norm();
-		const double c1 = l1 * cos(angleInFacet[m.h(f, 2)]), s1 = l1 * sin(angleInFacet[m.h(f, 2)]);
-		uv[m.h(f, 2)][0] = ca * c1 + sa * s1;
-		uv[m.h(f, 2)][1] = cb * c1 + sb * s1;
-	}
-}
-
-CutGraph compute_cut_graph0(const Mesh &m, const std::vector<double> &angleInFacet, std::vector<vec2> &alpha) {
+CutGraph compute_cut_graph0(const Mesh &m, const std::vector<double> &angleInFacet, std::vector<vec2> &alpha, vector<vec2> &uv) {
 	CutGraph cg(m);
 	std::vector<bool> seen(m.nfacets(), false);
 	std::vector<int> Qring;
@@ -147,9 +153,18 @@ CutGraph compute_cut_graph0(const Mesh &m, const std::vector<double> &angleInFac
 					af.y += M_PI;
 				}
 				if(!seen[f2]) {
-					if(cg.jump[h]&1) std::swap(alpha[f2][0], alpha[f2][1]);
-					if((cg.jump[h]+1)&2) alpha[f2][0] -= M_PI;
-					if(cg.jump[h]&2) alpha[f2][1] -= M_PI;
+					if(cg.jump[h]&1) {
+						swap(alpha[f2][0], alpha[f2][1]);
+						for(const int i : Range(3)) swap(uv[m.h(f2, i)][0], uv[m.h(f2, i)][1]);
+					}
+					if((cg.jump[h]+1)&2) {
+						alpha[f2][0] -= M_PI;
+						for(const int i : Range(3)) uv[m.h(f2, i)][0] *= -1.;
+					}
+					if(cg.jump[h]&2) {
+						alpha[f2][1] -= M_PI;
+						for(const int i : Range(3)) uv[m.h(f2, i)][1] *= -1.;
+					}
 					if(cg.jump[h]==3) alpha[f2][0] -= 2.*M_PI;
 					setZero(h);
 					setZero(h2);
@@ -204,7 +219,57 @@ CutGraph compute_cut_graph0(const Mesh &m, const std::vector<double> &angleInFac
 CutGraph compute_cut_graph(const Mesh &m, vector<vec2> &uv) {
 	vector<double> angleInFacet = getAngleInFacet(m);
 	vector<vec2> alpha = getAlpha(m, uv, angleInFacet);
-	CutGraph cg = compute_cut_graph0(m, angleInFacet, alpha);
-	alpha2UV(m, alpha, angleInFacet, uv);
+	CutGraph cg = compute_cut_graph0(m, angleInFacet, alpha, uv);
 	return cg;
+}
+
+//============================//
+//  CONSTRUCTION OF           //
+//       REDUCTION MATRIX M   //
+//============================//
+
+ReductionBuilder constructM(const Mesh &m, const CutGraph &cg) {
+	ReductionBuilder Mbuilder(2*m.ncorners());
+
+	// Add equalities
+	for(const int h : m.corners()) {
+		int opp = m.opp(h);
+		/*
+		if(featureEdge[h] && opp < h) {
+			const vec2 duv = ff_at_corner(sc.next(h)) - ff_at_corner(h);
+			const int d = std::abs(duv.x) < std::abs(duv.y) ? 0 : 1;
+			builder.addEquality(builder.lines[2*h+d] - builder.lines[2*sc.next(h)+d]);
+		}
+		*/
+		if(opp == -1 || cg.isCut[h]) continue;
+		opp = m.next(opp);
+		for(int d : {0,1}) Mbuilder.addEquality(Mbuilder.lines[2*h+d] - Mbuilder.lines[2*opp+d]);
+	}
+
+	// Second step
+	for(const int v : Range(Mbuilder.size())) Mbuilder.simplify(v);
+	for(const int h : m.corners()) {
+		Mbuilder.simplify(2*h);
+		Mbuilder.simplify(2*h+1);
+		if(!cg.isCut[h]) continue;
+		const int opp = m.opp(h);
+		if(opp < h) continue;
+		const int nh = m.next(h);
+		const int nopp = m.next(opp);
+		LinExpr oppVecX = Mbuilder.lines[2*nopp]   - Mbuilder.lines[2*opp];
+		LinExpr oppVecY = Mbuilder.lines[2*nopp+1] - Mbuilder.lines[2*opp+1];
+		if(cg.jump[h]&1) swap(oppVecX, oppVecY);
+		if((cg.jump[h]+1)&2) Mbuilder.addEquality(Mbuilder.lines[2*nh] - Mbuilder.lines[2*h] - oppVecX);
+		else Mbuilder.addEquality(Mbuilder.lines[2*nh] - Mbuilder.lines[2*h] + oppVecX);
+		if(cg.jump[h]&2) Mbuilder.addEquality(Mbuilder.lines[2*nh+1] - Mbuilder.lines[2*h+1] - oppVecY);
+		else Mbuilder.addEquality(Mbuilder.lines[2*nh+1] - Mbuilder.lines[2*h+1] + oppVecY);
+	}
+
+	/*
+	M = builder.getMatrix();
+	int ml = 0;
+	FOR(i, M.n()) ml = std::max(ml, M.offset[i+1] - M.offset[i]);
+	std::cerr << M.m() << " / " << M.n() << "  nverts: " << m.nverts() << "  max len: " << ml << "  nCoeffs: " << M.mat.size() << std::endl;
+	*/
+	return Mbuilder;
 }

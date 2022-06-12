@@ -11,6 +11,7 @@ int main(int argc, const char* argv[]) {
 	auto [m, seamless] = readObj(argv[1]);
 	m.compute_opp();
 	compute_cut_graph(m, seamless);
+
 	writeObj("out.obj", m, seamless);
 
 	return 0;

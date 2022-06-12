@@ -16,6 +16,7 @@ struct Coeff {
 	Coeff(int index, double a): index(index), a(a) {}
 	inline bool isConstant() const { return index == ONE; }
 	inline bool isNegligeable() const { return std::abs(a) < EPS; }
+	inline Coeff operator-() const { return Coeff(index, -a); } 
 };
 
 struct LinExpr {
@@ -30,8 +31,11 @@ struct LinExpr {
 	inline const Coeff& operator[](int i) const { return coeffs[i]; }
 
 	typedef std::vector<Coeff>::iterator iterator;
+	typedef std::vector<Coeff>::const_iterator const_iterator;
 	inline iterator begin() { return coeffs.begin(); }
 	inline iterator end() { return coeffs.end(); }
+	inline const_iterator begin() const { return coeffs.begin(); }
+	inline const_iterator end() const { return coeffs.end(); }
 
 	inline bool isNull() const { return coeffs.empty(); }
 	inline bool isConstant() const { return isNull() || (coeffs.size() == 1 && coeffs[0].isConstant()); }
@@ -41,8 +45,8 @@ struct LinExpr {
 	inline Coeff& emplace_back(Args&&... args) { return coeffs.emplace_back(std::forward<Args>(args)...); }
 	inline void pop_back() { coeffs.pop_back(); }
 
-	// LinExpr operator+(const LinExpr &e) const;
-	// LinExpr operator-(const LinExpr &e) const;
+	LinExpr operator+(const LinExpr &e) const;
+	LinExpr operator-(const LinExpr &e) const;
 	// inline LinExpr& operator+=(const LinExpr &e) { return (*this) = std::move(LinExpr(*this) + e); }
 	// inline LinExpr& operator-=(const LinExpr &e) { return (*this) = std::move(LinExpr(*this) - e); }
 
@@ -72,6 +76,8 @@ struct LinExpr {
 	// }
 private:
 	std::vector<Coeff> coeffs;
+
+	template<bool SUB> friend LinExpr add(const LinExpr &e1, const LinExpr &e2);
 };
 
 struct ImpossibleEquality : std::exception {
@@ -87,7 +93,7 @@ struct ReductionBuilder {
 	ReductionBuilder() = default;
 	ReductionBuilder(int n): lines(n), refSize(n, 1) { iota(lines.begin(), lines.end(), 0); }
 
-	// inline int size() const { return lines.size(); }
+	inline int size() const { return lines.size(); }
 	// inline void clear() { lines.clear(); refSize.clear(); }
 
 	// inline void sub(LinExpr &e) { sub(e, 0); }
@@ -117,3 +123,5 @@ struct CutGraph {
 };
 
 CutGraph compute_cut_graph(const Mesh &m, std::vector<vec2> &uv);
+
+ReductionBuilder constructM(const Mesh &m, const CutGraph &cg);
