@@ -1,4 +1,4 @@
-#include "obj.h"
+#include "mesh.h"
 
 #include <fstream>
 #include <sstream>
@@ -14,7 +14,7 @@ void Mesh::compute_opp() {
 	vector<tuple<int, int, int>> edges;
 	edges.reserve(ncorners());
 	for(const int h : corners()) {
-		int a = h2v[h], b = h2v[next(h)];
+		int a = from(h), b = to(h);
 		_v2h[a] = h;
 		if(a > b) swap(a, b);
 		edges.emplace_back(a, b, h);

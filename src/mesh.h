@@ -32,29 +32,33 @@ struct Mesh {
 
 	// Half-edge navigation
 	inline int v2h(int v) const { return _v2h[v]; }
-	inline int next(int h) const { return h - (h%3) + ((h+1)%3); }
-	inline int prev(int h) const { return h - (h%3) + ((h+2)%3); }
+	inline int next(int h) const { return h%3==2 ? h-2 : h+1; }
+	inline int prev(int h) const { return h%3==0 ? h+2 : h-1; }
 	inline int opp(int h) const { return _opp[h]; }
 	inline int next_around_vertex(int h) const { return opp(prev(h)); }
 	inline int prev_around_vertex(int h) const { return opp(h) == -1 ? -1 : next(opp(h)); }
 
 	// Half-edge geometry
-	inline vec3 geom(int h) const { return points[h2v[next(h)]] - points[h2v[h]]; } 
+	inline int from(int h) const { return h2v[h]; }
+	inline int to(int h) const { return h2v[next(h)]; }
+	inline vec3 geom(int h) const { return points[to(h)] - points[from(h)]; } 
 
 	// One ring iterator
 	struct OneRing {
 		const Mesh *m;
 		const int h0;
 		OneRing(const Mesh *m, int v): m(m), h0(m->_v2h[v]) {}
-		struct iterator {
+		struct iterator : std::iterator<std::forward_iterator_tag, int> {
 			const Mesh *m;
 			int h;
+			iterator(): m(nullptr), h(-1) {}
+			iterator(const Mesh *m, int h): m(m), h(h) {}
 			iterator& operator++() { h = m->next_around_vertex(h); if(h == m->v2h(m->h2v[h])) h = -1; return *this; }
 			bool operator!=(const iterator& rhs) const { return h != rhs.h; }
 			const int &operator*() const { return h; }
 		};
 		iterator begin() const { return {m, h0}; }
-		iterator end  () const { return {nullptr, -1}; }
+		iterator end  () const { return {}; }
 	};
 	OneRing one_ring(int v) const { return OneRing(this, v); }
 	bool is_boundary_vert(int v) const { return opp(v2h(v)) == -1; }
@@ -65,6 +69,10 @@ struct Mesh {
 	inline int v(int f, int i) const { return h2v[h(f, i)]; }
 
 	void compute_opp();
+
+	// DANGER!!! BE CAREFULL!!!
+	std::vector<int>& getOpp() { return _opp; }
+	std::vector<int>& getV2H() { return _v2h; }
 
 private:
 	std::vector<int> _opp, _v2h;
