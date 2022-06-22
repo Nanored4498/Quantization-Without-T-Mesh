@@ -61,7 +61,7 @@ int main(int argc, const char* argv[]) {
 	auto [m, seamless] = readObj(argv[1]);
 	m.compute_opp();
 	CutGraph cg = compute_cut_graph(m, seamless);
-	makeDelaunay(m, cg, seamless);
+	do { makeDelaunay(m, cg, seamless); } while(collapse(m, cg, seamless));
 	writeObj("out.obj", m, seamless);
 
 	return 0;
