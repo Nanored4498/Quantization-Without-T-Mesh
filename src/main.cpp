@@ -2,6 +2,7 @@
 #include "cut_graph.h"
 #include "decimation.h"
 #include "reduction_matrix.h"
+#include "quantization.h"
 
 using namespace std;
 
@@ -62,7 +63,11 @@ int main(int argc, const char* argv[]) {
 	m.compute_opp();
 	CutGraph cg = compute_cut_graph(m, seamless);
 	do { makeDelaunay(m, cg, seamless); } while(collapse(m, cg, seamless));
+	vector<vec2i> quv = quantize(m, cg, seamless);
+	vector<vec2> quv2(m.ncorners());
+	for(const int h : m.corners()) quv2[h] = quv[h];
 	writeObj("out.obj", m, seamless);
+	writeObj("q.obj", m, quv2);
 
 	return 0;
 }

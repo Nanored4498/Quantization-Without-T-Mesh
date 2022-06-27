@@ -7,6 +7,7 @@ if(CMAKE_COMPILER_IS_GNUCXX)
 		-Wall
 		-Wextra
 		-Werror
+		-fdiagnostics-color
 	)
 endif()
 
