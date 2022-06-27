@@ -59,7 +59,7 @@ int main(int argc, const char* argv[]) {
 		cerr << "This executable requires one argument: the input seamless map file in obj format." << endl;
 		return 1;
 	}
-	auto [m, seamless] = readObj(argv[1]);
+	auto [m, seamless, feature] = readObj(argv[1]);
 	m.compute_opp();
 	CutGraph cg = compute_cut_graph(m, seamless);
 	do { makeDelaunay(m, cg, seamless); } while(collapse(m, cg, seamless));

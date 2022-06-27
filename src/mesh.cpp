@@ -5,6 +5,7 @@
 #include <iomanip>
 #include <limits>
 #include <algorithm>
+#include <unordered_set>
 
 using namespace std;
 
@@ -36,9 +37,15 @@ void Mesh::compute_opp() {
 	}
 }
 
-pair<Mesh, vector<vec2>> readObj(const string filename) {
-	vector<vec2> VT;
-	vector<vec2> uv;
+template<> struct std::hash<pair<int, int>> {
+	size_t operator()(const pair<int, int> &p) const {
+		return (size_t(p.first) << (8*(sizeof(size_t) - sizeof(int)))) ^ p.second;
+	}
+};
+
+tuple<Mesh, vector<vec2>, vector<bool>> readObj(const string filename) {
+	vector<vec2> VT, uv;
+	unordered_set<pair<int,int>> edges;
 	Mesh m;
 	ifstream in(filename);
 	if(in.fail()) throw runtime_error("Failed to open " + filename);
@@ -54,7 +61,7 @@ pair<Mesh, vector<vec2>> readObj(const string filename) {
 		} else if(type_token == "vt") {
 			VT.emplace_back();
 			for(int i=0; i < 2; ++i) iss >> VT.back()[i];
-		} else if (type_token == "f") {
+		} else if(type_token == "f") {
 			while(true) { // in wavefront obj all indices start at 1, not zero
 				while(!iss.eof() && !isdigit(iss.peek())) iss.get(); // skip (esp. trailing) white space
 				if(iss.eof()) break;
@@ -77,10 +84,16 @@ pair<Mesh, vector<vec2>> readObj(const string filename) {
 					}
 				}
 			}
+		} else if(type_token == "l") {
+			int i, j;
+			iss >> i;
+			for(; iss >> j; i = j) edges.emplace(min(i, j)-1, max(i, j)-1);
 		}
 	}
 	in.close();
-	return make_pair(move(m), move(uv));
+	vector<bool> feature(m.ncorners(), false);
+	for(const int h : m.corners()) feature[h] = edges.count(pair<int, int>(min(m.from(h), m.to(h)), max(m.from(h), m.to(h))));
+	return make_tuple(move(m), move(uv), move(feature));
 }
 
 void writeObj(const std::string filename, const Mesh &m, const vector<vec2>& uv) {

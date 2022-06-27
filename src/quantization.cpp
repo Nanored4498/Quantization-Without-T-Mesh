@@ -165,12 +165,10 @@ vector<vec2i> quantize(Mesh &m, const CutGraph &cg, const vector<vec2> &uv, bool
 
 	const auto applyPath = [&](const vector<int> &path, double &E)->bool {
 		if(path.empty()) return false;
-		for(const int ed : path) add(ed>>2,  ed&3);
-		for(const int ed : path) {
-			if(getDet(ed>>2) <= 0) {
-				for(int ed : path) add(ed>>2, (ed&3)^2);
-				return false;
-			}
+		for(const int ed : path) add(ed>>2, ed&3);
+		for(const int ed0 : path) if(getDet(ed0>>2) <= 0) {
+			for(const int ed : path) add(ed>>2, (ed&3)^2);
+			return false;
 		}
 		const double E2 = getE();
 		if(E2 < E) {

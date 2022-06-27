@@ -4,6 +4,7 @@
 
 #include <vector>
 #include <string>
+#include <tuple>
 
 struct Range {
 	int a, b;
@@ -78,6 +79,6 @@ private:
 	std::vector<int> _opp, _v2h;
 };
 
-std::pair<Mesh, std::vector<vec2>> readObj(const std::string filename);
+std::tuple<Mesh, std::vector<vec2>, std::vector<bool>> readObj(const std::string filename);
 
 void writeObj(const std::string filename, const Mesh &m, const std::vector<vec2>& uv);
