@@ -84,6 +84,7 @@ struct vec2T : vec_base<2, T, vec2T<T>> {
 };
 typedef vec2T<double> vec2;
 typedef vec2T<int> vec2i;
+typedef vec2T<bool> vec2b;
 
 struct vec3 : vec_base<3, double, vec3> {
 	double x, y, z;

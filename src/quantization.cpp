@@ -7,8 +7,6 @@
 using namespace std;
 typedef long long ll;
 
-typedef vec2T<bool> vec2b;
-
 vector<vec2i> quantize(Mesh &m, const CutGraph &cg, const vector<vec2> &uv, bool coarsest) {
 	vector<vec2i> quv(m.ncorners());
 	std::mt19937 re;

@@ -8,7 +8,7 @@
 
 using namespace std;
 
-void makeDelaunay(Mesh &m, CutGraph &cg, vector<vec2> &uv) {
+void makeDelaunay(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature) {
 	// Create a queue containing all haf-edges
 	vector<int> Q(m.ncorners()); iota(Q.begin(), Q.end(), 0);
 	vector<bool> inQ(m.ncorners(), true);
@@ -16,6 +16,9 @@ void makeDelaunay(Mesh &m, CutGraph &cg, vector<vec2> &uv) {
 	while(!Q.empty()) {
 		const int h = Q.back(); Q.pop_back();
 		inQ[h] = false;
+
+		// We need to keep feature edges
+		if(feature[h]) continue; // can't flip feature
 
 		/*
 				b					 		     b
@@ -37,9 +40,6 @@ void makeDelaunay(Mesh &m, CutGraph &cg, vector<vec2> &uv) {
 			return find_if(m.one_ring(a).begin(), m.one_ring(a).end(), [&](int h) { return m.to(h) == b; }) != m.one_ring(a).end();
 		};
 		if(existsHalfEdge(c, d) || existsHalfEdge(d, c)) continue; // Flipped edge already exist
-
-		// We need to keep feature edges
-		// if(uvExpr[h].x == uvExpr[nh].x || uvExpr[h].y == uvExpr[nh].y) continue; // can't flip feature
 
 		// Check Delaunay criterion
 		const auto getOppAngle = [&](int h)->double {
@@ -90,7 +90,7 @@ void makeDelaunay(Mesh &m, CutGraph &cg, vector<vec2> &uv) {
 		FLIP_UPDATE(h2, c);
 		FLIP_UPDATE(nh2, d);
 		FLIP_UPDATE(ph2, b);
-		#define FLIP_UPDATE_2(_h1_, _h2_) swap(cg.jump[_h1_],  cg.jump[_h2_]); swap(m.getOpp()[_h1_], m.getOpp()[_h2_])
+		#define FLIP_UPDATE_2(_h1_, _h2_) swap(cg.jump[_h1_],  cg.jump[_h2_]); swap(m.getOpp()[_h1_], m.getOpp()[_h2_]); vector<bool>::swap(feature[_h1_], feature[_h2_])
 		FLIP_UPDATE_2(ph, nh);
 		FLIP_UPDATE_2(ph, ph2);
 		FLIP_UPDATE_2(ph, nh2);
@@ -108,7 +108,7 @@ void makeDelaunay(Mesh &m, CutGraph &cg, vector<vec2> &uv) {
 	}
 }
 
-bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv) {
+bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature) {
 	vector<bool> to_kill_v(m.nverts(), false);
 	vector<bool> to_kill_f(m.nfacets(), false);
 	vector<double> score(m.ncorners(), 0);
@@ -117,10 +117,7 @@ bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv) {
 	// Compute min area per vertex
 	constexpr double INF = std::numeric_limits<double>::infinity();
 	const auto getMinArea = [&](int v)->double {
-		//== TEMP ======
-		// if(has2BeInt[0][h] && has2BeInt[1][h]) return INF;
-		if(cg.valence[v] != 4) return INF;
-		//==============
+		if(cg.has2BeInt(uv, feature, v)) return INF;
 		double max_a = std::numeric_limits<double>::max();
 		for(const int h : m.one_ring(v)) {
 			const int nh = m.next(h), ph = m.prev(h);
@@ -134,6 +131,7 @@ bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv) {
 	const auto makeZJ = [&](int v)->void {
 		for(const int h : m.one_ring(v)) if(h != m.v2h(v)) {
 			const int h2 = m.opp(h);
+			assert(h2 != -1);
 			const int j = cg.jump[h2];
 			cg.jump[h] = cg.jump[h2] = 0;
 			const int nh = m.next(h), ph = m.prev(h);
@@ -155,32 +153,21 @@ bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv) {
 		}
 	};
 	
-	// Score func
-	// assume from(h) is not a singularity and makeZJ(from(h)) has been called
+	// Score func (assume from(h) is not a singularity)
 	const auto getScore = [&](int h)->double {
-		if(m.is_boundary_vert(m.from(h)) && m.opp(h) != -1) return INF; // Can't collapse a border vertex to an interior vertex
+		const int v = m.from(h);
+		if(m.is_boundary_vert(v) && m.opp(h) != -1) return INF; // Can't collapse a border vertex to an interior vertex
 		const auto willBeIsolated = [&](int h) { return m.next_around_vertex(h) == -1 && m.prev_around_vertex(h) == -1; };
 		if(willBeIsolated(m.prev(h))) return INF; // This collapse will leave an isolated vertex
 		const int ph = m.prev_around_vertex(h);
 		if(ph != -1 && willBeIsolated(m.next(ph))) return INF; // This collapse will leave an isolated vertex
-		// TODO: check feature
-		// if(has2BeInt[0][h] && uvExpr[h].x != uvExpr[nh].x) continue;
-		// if(has2BeInt[1][h] && uvExpr[h].y != uvExpr[nh].y) continue;
-		// const int a = m.facets[h];
-		// int int_val = int(has2BeInt[0][h]) + int(has2BeInt[1][h]);
-		// if(int_val != 0) {
-		// 	int cir = sc.v2c[a];
-		// 	std::set<int> neighb;
-		// 	do {
-		// 		for(int c : { sc.prev(cir), sc.next(cir) })
-		// 			for(int d : {0, 1})
-		// 				if(has2BeInt[d][cir] && uvExpr[cir][d] == uvExpr[c][d])
-		// 					neighb.insert(sc.from(c));
-		// 		cir = sc.c2c[cir];
-		// 	} while(cir != sc.v2c[a]);
-		// 	if(2*int_val != (int) neighb.size()) continue;
-		// }
-		const int v = m.from(h);
+		// check feature
+		int countFeature = m.is_boundary_vert(v);
+		for(const int e : m.one_ring(v)) countFeature += feature[e];
+		// if(countFeature > 0) cerr << countFeature << endl;
+		if(countFeature > 0 && (countFeature != 2 || !feature[h])) return INF;
+		// =============
+		makeZJ(v);
 		const vec2 uvb = uv[m.next(h)];
 		double nma = std::numeric_limits<double>::max();
 		for(const int e : m.one_ring(v)) if(e != h && e != ph) {
@@ -188,7 +175,7 @@ bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv) {
 			nma = std::min(nma, (uv[ne].x - uvb.x) * (uv[pe].y - uvb.y) - (uv[ne].y - uvb.y) * (uv[pe].x - uvb.x));
 		}
 		// The new ring can't be empty and new triangles can't be inverted
-		if(nma == std::numeric_limits<double>::max() || nma < 1e-8) return INF;
+		if(nma == std::numeric_limits<double>::max() || (nma < 1e-6 && minArea[v] > nma)) return INF;
 		// Highest priotity to small edges
 		const double n2 = (uv[m.next(h)] - uv[h]).norm2();
 		if(n2 < 1.5) return n2;
@@ -202,11 +189,9 @@ bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv) {
 	// Init queue
 	typedef pair<double, int> QEl;
 	vector<QEl> initQ(0);
-	for(const int v : m.verts()) if(!isinf(minArea[v] = getMinArea(v))) {
-		makeZJ(v);
+	for(const int v : m.verts()) if(!isinf(minArea[v] = getMinArea(v)))
 		for(const int h : m.one_ring(v)) if(!isinf(score[h] = getScore(h)))
 			initQ.emplace_back(score[h], h);
-	}
 	priority_queue<QEl, std::vector<QEl>, greater<QEl>> Q(greater<QEl>(), move(initQ));
 
 	// Did any collapse occur
@@ -254,13 +239,16 @@ bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv) {
 				if(out == -1) return true;
 				cg.jump[out] = 0;
 				m.getOpp()[out] = -1;
+				feature[out] = true;
 			} else if(out == -1) {
 				cg.jump[in] = 0;
 				m.getOpp()[in] = -1;
+				feature[in] = true;
 			} else {
 				cg.jump[in] = (4 - cg.jump[out]) % 4;
 				m.getOpp()[in]  = out;
 				m.getOpp()[out] = in;
+				feature[in] = feature[out] = feature[in] || feature[out];
 			}
 			return false;
 		};
@@ -311,7 +299,6 @@ bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv) {
 		for(const int u : ring) if(isinf(minArea[u]) || to_kill_v[u]) {
 			for(const int e : m.one_ring(u)) score[e] = INF;
 		} else {
-			makeZJ(u);
 			minArea[u] = getMinArea(u);
 			for(const int e : m.one_ring(u)) {
 				const double sco = getScore(e);
@@ -337,6 +324,7 @@ bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv) {
 			m.h2v[nh] = old2new[m.h2v[h]];
 			cg.jump[nh] = cg.jump[h];
 			uv[nh] = uv[h];
+			feature[nh] = feature[h];
 		}
 		++ nf;
 	}
@@ -346,6 +334,7 @@ bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv) {
 	cg.jump.resize(nh);
 	cg.valence.resize(nv);
 	uv.resize(nh);
+	feature.resize(nh);
 	m.compute_opp();
 
 	return true;

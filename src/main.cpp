@@ -54,6 +54,17 @@ ReductionBuilder constructM(const Mesh &m, const CutGraph &cg) {
 	return Mbuilder;
 }
 
+void writeEdges(const Mesh &m, const vector<bool> &show, const string &fileName) {
+	Mesh out;
+	for(const int h : m.corners()) if(show[h]) {
+		out.h2v.push_back(out.points.size()); out.points.push_back(m.points[m.from(h)]);
+		out.h2v.push_back(out.points.size()); out.points.push_back(m.points[m.to(h)]);
+		out.h2v.push_back(out.points.size()); out.points.push_back(0.25 * (m.points[m.from(h)] + 3. * m.points[m.to(h)]));
+	}
+	vector<vec2> uv(out.ncorners());
+	writeObj(fileName, out, uv);
+} 
+
 int main(int argc, const char* argv[]) {
 	if(argc < 2) {
 		cerr << "This executable requires one argument: the input seamless map file in obj format." << endl;
@@ -62,11 +73,13 @@ int main(int argc, const char* argv[]) {
 	auto [m, seamless, feature] = readObj(argv[1]);
 	m.compute_opp();
 	CutGraph cg = compute_cut_graph(m, seamless);
-	do { makeDelaunay(m, cg, seamless); } while(collapse(m, cg, seamless));
+	makeDelaunay(m, cg, seamless, feature);
+	collapse(m, cg, seamless, feature);
+	do { makeDelaunay(m, cg, seamless, feature); } while(collapse(m, cg, seamless, feature));
+	writeObj("out.obj", m, seamless);
 	vector<vec2i> quv = quantize(m, cg, seamless);
 	vector<vec2> quv2(m.ncorners());
 	for(const int h : m.corners()) quv2[h] = quv[h];
-	writeObj("out.obj", m, seamless);
 	writeObj("q.obj", m, quv2);
 
 	return 0;
