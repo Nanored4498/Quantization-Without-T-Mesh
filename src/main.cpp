@@ -77,7 +77,7 @@ int main(int argc, const char* argv[]) {
 	collapse(m, cg, seamless, feature);
 	do { makeDelaunay(m, cg, seamless, feature); } while(collapse(m, cg, seamless, feature));
 	writeObj("out.obj", m, seamless);
-	vector<vec2i> quv = quantize(m, cg, seamless);
+	vector<vec2i> quv = quantize(m, cg, seamless, feature);
 	vector<vec2> quv2(m.ncorners());
 	for(const int h : m.corners()) quv2[h] = quv[h];
 	writeObj("q.obj", m, quv2);

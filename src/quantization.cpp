@@ -7,26 +7,18 @@
 using namespace std;
 typedef long long ll;
 
-vector<vec2i> quantize(Mesh &m, const CutGraph &cg, const vector<vec2> &uv, bool coarsest) {
+vector<vec2i> quantize(Mesh &m, const CutGraph &cg, const vector<vec2> &uv, const vector<bool> &feature, bool coarsest) {
 	vector<vec2i> quv(m.ncorners());
-	std::mt19937 re;
+	mt19937 re;
 	
 	// Compute delta uv
 	vector<vec2> duv(m.ncorners());
 	for(const int h : m.corners()) duv[h] = uv[m.next(h)] - uv[h];
 	
-	/*
 	// Has2BeNull and Has2BeNZ
 	vector<vec2b> has2BeNull(m.ncorners(), {false, false});
-	vector<bool> has2BeNZ(m.ncorners(), false);
-	for(const int h : m.corners()) {
-		const int nh = m.next(h);
-		for(int d : {0, 1}) has2BeNull[d][h] = uvExpr[h][d] == uvExpr[nh][d];
-		const bool feature = has2BeNull[0][h] || has2BeNull[1][h];
-		if(feature) has2BeNZ[h] = pd.has2BeInt[0][h] && pd.has2BeInt[1][h] && pd.has2BeInt[0][nh] && pd.has2BeInt[1][nh];
-		else has2BeNZ[h] = (pd.has2BeInt[0][h] || pd.has2BeInt[1][h]) && (pd.has2BeInt[0][nh] || pd.has2BeInt[1][nh]);
-	}
-	*/
+	for(const int h : m.corners()) if(feature[h])
+		has2BeNull[h][int(abs(duv[h].y) < abs(duv[h].x))] = true;
 
 	// DATA
 	vector<int> bfsIdx(m.ncorners() << 2, 0);
@@ -76,7 +68,7 @@ vector<vec2i> quantize(Mesh &m, const CutGraph &cg, const vector<vec2> &uv, bool
 		for(const int h : m.corners()) {
 			const double dx = coarsest ? quv[h].x : quv[h].x - duv[h].x;
 			const double dy = coarsest ? quv[h].y : quv[h].y - duv[h].y;
-			const double duv_norm = std::max(2.e-4, duv[h].x*duv[h].x + duv[h].y*duv[h].y);
+			const double duv_norm = max(2.e-4, duv[h].x*duv[h].x + duv[h].y*duv[h].y);
 			E += (dx*dx + dy*dy) / duv_norm;
 		}
 		return E;
@@ -104,6 +96,7 @@ vector<vec2i> quantize(Mesh &m, const CutGraph &cg, const vector<vec2> &uv, bool
 			if(ed == ed0 && bfsIdx[ed] == bfsID) return getOp(m.opp(ed>>2), ed&0b11);
 			const int e = ed >> 2, d2 = (ed & 0b11)^0b10;
 			for(const auto [e2, i] : { vec2i{m.next(e), 0}, vec2i{m.prev(e), 1} }) {
+				if(has2BeNull[e2][d2&0b01]) continue;
 				const int ed2 = (e2 << 2) + d2;
 				const vec3 new_dist = dist + weight[(ed<<1)+i];
 				const int oe2 = m.opp(e2);
@@ -214,7 +207,7 @@ vector<vec2i> quantize(Mesh &m, const CutGraph &cg, const vector<vec2> &uv, bool
 					break;
 				}
 				for(const int h : Range(m.h(f, 0), m.h(f, 3))) {
-					// if(has2BeNull[d&1][h] && std::abs(quv[h][d&1]) > std::abs((quv[h] + addV[d^2])[d&1])) continue;
+					if(has2BeNull[h][d&1] && abs(quv[h][d&1]) > abs((quv[h] + addV[d^2])[d&1])) continue;
 					const int h2 = m.opp(h);
 					const int f2 = h2 == -1 ? m.nfacets() : m.f(h2);
 					const int fd2 = (f2<<2) | (h2 == -1 ? 0 : ((d+cg.jump[h2]) & 0b11));
@@ -242,14 +235,14 @@ vector<vec2i> quantize(Mesh &m, const CutGraph &cg, const vector<vec2> &uv, bool
 	// Compute weights and E
 	for(const int f : m.facets()) computeW(m.h(f, 0));
 	double E = getE();
-	std::cerr << "Energy: " << E << std::endl;
+	cerr << "Energy: " << E << endl;
 
 	int countBetter0 = 0, countBetter = 1;
 	const auto update = [&](int h)->bool {
-		for(const int d : Range(4)) // if(!has2BeNull[d&1][h] || std::abs((quv[h]+addV[d])[d&1]) < std::abs(quv[h][d&1]))
+		for(const int d : Range(4)) if(!has2BeNull[d&1][h] || abs((quv[h]+addV[d])[d&1]) < abs(quv[h][d&1]))
 			if(applyPath(find_cycle(h, d), E)) {
-				std::cerr << '\r' << E << "        ";
-				if(((++ countBetter)%10) == 0) std::cerr << std::endl;
+				cerr << '\r' << E << "        ";
+				if(((++ countBetter)%10) == 0) cerr << endl;
 				return true;
 			}
 		return false;
@@ -259,10 +252,10 @@ vector<vec2i> quantize(Mesh &m, const CutGraph &cg, const vector<vec2> &uv, bool
 	shuffle(order.begin(), order.end(), re);
 	while(countBetter0 < countBetter) {
 		countBetter0 = countBetter;
-		std::shuffle(order.begin(), order.end(), re);
+		shuffle(order.begin(), order.end(), re);
 		for(const int h : order) update(h);
 	}
-	if(countBetter%10 != 0) std::cerr << std::endl;
+	if(countBetter%10 != 0) cerr << endl;
 
 	// integrate quv
 	vector<bool> seen(m.ncorners(), false);
