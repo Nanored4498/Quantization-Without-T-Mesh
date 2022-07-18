@@ -123,7 +123,6 @@ vector<vec2i> quantize(Mesh &m, const CutGraph &cg, const vector<vec2> &uv, cons
 		while(true) {
 			path.push_back(ed1);
 			path.push_back(ed1 = pred[ed1]);
-			if(path.size() > 200) exit(1);
 			if(ed1 == ed0) return;
 			ed1 = getOp(m.opp(ed1>>2), ed1&0b11);
 		}

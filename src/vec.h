@@ -28,6 +28,8 @@ public:
 	inline V& operator*=(T x) { _vecFOR (*this)[i] *= x; return toV(); }
 	inline V operator*(T x) const { return V(toV()) *= x; }
 	inline friend V operator*(T x, const vec_base &v) { return v * x; }
+	inline V& operator/=(T x) { _vecFOR (*this)[i] /= x; return toV(); }
+	inline V operator/(T x) const { return V(toV()) /= x; }
 
 	// Operators with vectors
 	template<typename W>
