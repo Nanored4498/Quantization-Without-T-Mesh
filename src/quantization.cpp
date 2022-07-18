@@ -206,7 +206,7 @@ vector<vec2i> quantize(Mesh &m, const CutGraph &cg, const vector<vec2> &uv, cons
 					break;
 				}
 				for(const int h : Range(m.h(f, 0), m.h(f, 3))) {
-					if(has2BeNull[h][d&1] && abs(quv[h][d&1]) > abs((quv[h] + addV[d^2])[d&1])) continue;
+					if(has2BeNull[h][d&1] && abs(quv[h][d&1]) < abs((quv[h] + addV[d^2])[d&1])) continue;
 					const int h2 = m.opp(h);
 					const int f2 = h2 == -1 ? m.nfacets() : m.f(h2);
 					const int fd2 = (f2<<2) | (h2 == -1 ? 0 : ((d+cg.jump[h2]) & 0b11));
