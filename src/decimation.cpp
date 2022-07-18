@@ -65,7 +65,6 @@ void makeDelaunay(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature
 			cg.jump[e ] = (cg.jump[e] + j) % 4;
 			cg.jump[oe] = (4 - cg.jump[e]) % 4;
 		}
-		// if(j&1) vector<bool>::swap(has2BeInt[0].ptr->data[ph2], has2BeInt[1].ptr->data[ph2]);
 
 		// Store new uvs
 		const int a = m.from(h), b = m.from(h2);
@@ -73,14 +72,6 @@ void makeDelaunay(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature
 		const vec2 bUV = uv[nh];
 		const vec2 cUV = uv[ph];
 		const vec2 dUV = bUV + (uv[ph2] - uv[h2]).rotate90(j);
-		// const vec2Expr aEx = uvExpr[h];
-		// const vec2Expr bEx = uvExpr[nh];
-		// const vec2Expr cEx = uvExpr[ph];
-		// const vec2Expr dEx = bEx + (uvExpr[ph2] -= uvExpr[h2]).rotate(j);
-		// const bool aI[2] = { has2BeInt[0][h],   has2BeInt[1][h]   };
-		// const bool bI[2] = { has2BeInt[0][nh],  has2BeInt[1][nh]  };
-		// const bool cI[2] = { has2BeInt[0][ph],  has2BeInt[1][ph]  };
-		// const bool dI[2] = { has2BeInt[0][ph2], has2BeInt[1][ph2] };
 
 		// Flip and update uvs and jumps
 		#define FLIP_UPDATE(_h_, _v_) m.h2v[_h_] = _v_; uv[_h_] = _v_##UV
@@ -145,11 +136,6 @@ bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature) {
 			uv[ph] = uv[h2] + (uv[ph] - uv[nh]).rotate90(j);
 			uv[nh] = uv[h2];
 			uv[h] = uv[nh2];
-			// uvExpr[pc2]  = uvExpr[cir] + (uvExpr[pc2] -= uvExpr[nc2]).rotate(j);
-			// uvExpr[nc2]  = uvExpr[cir];
-			// uvExpr[cir2] = uvExpr[nc];
-			// if(j&1) for(int h : {pc2, nc2, cir2})
-			// 	std::vector<bool>::swap(has2BeInt[0].ptr->data[h], has2BeInt[1].ptr->data[h]);
 		}
 	};
 	
@@ -164,7 +150,6 @@ bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature) {
 		// check feature
 		int countFeature = m.is_boundary_vert(v);
 		for(const int e : m.one_ring(v)) countFeature += feature[e];
-		// if(countFeature > 0) cerr << countFeature << endl;
 		if(countFeature > 0 && (countFeature != 2 || !feature[h])) return INF;
 		// =============
 		makeZJ(v);
@@ -262,14 +247,9 @@ bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature) {
 
 		// Make uv[a] = uv[b]
 		const vec2 uvb = uv[nh];
-		// const vec2Expr uvbEx = uvExpr[nh];
-		// const bool ib0 = has2BeInt[0][nh], ib1 = has2BeInt[1][nh];
 		for(const int e : incident) {
 			uv[e] = uvb;
 			m.h2v[e] = v2;
-			// uvExpr[e] = uvbEx;
-			// has2BeInt[0][e] = ib0;
-			// has2BeInt[1][e] = ib1;
 		}
 
 		// Collapse
