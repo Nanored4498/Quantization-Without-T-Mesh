@@ -8,6 +8,8 @@ void help(const char* prog) {
 	cerr << "Usage: " << prog << " [OPTION] seamless_map.obj" << endl;
 	cerr << "OPTION:" << endl;
 	cerr << "\t-h: show this help." << endl;
+	cerr << "\t-i: inprint the quantized map in the original mesh." << endl;
+	cerr << "\t-o `output.obj`: change the file in which the output will be written. Default is \"out.obj\"." << endl;
 	cerr << "\t-s `scale`: scale the input seamless map by `scale`." << endl;
 }
 
@@ -19,16 +21,27 @@ int main(int argc, const char* argv[]) {
 		return 1;
 	}
 	double scale = 1.;
+	bool inprint = false;
+	string out_name = "out.obj";
 	for(int i = 1; i+1 < argc; ++i) {
-		if(string(argv[i]) == "-s") scale = atof(argv[++i]);
-		else if(string(argv[i]) == "-h") {
+		if(string(argv[i]) == "-s") {
+			if(string(argv[i+1]) == "a") scale = -1, ++i;
+			else scale = atof(argv[++i]);
+		} else if(string(argv[i]) == "-h") {
 			help(argv[0]);
 			return 0;
-		}
+		} else if(string(argv[i]) == "-i") inprint = true;
+		else if(string(argv[i]) == "-o") out_name = argv[++i];
 	}
 
 	// Read input
 	auto [m, seamless, feature] = readObj(argv[argc-1]);
+	if(scale == -1) {
+		double surface_area = 0.;
+		for(const int f : m.facets()) surface_area += uvArea(m, seamless, f);
+		scale = sqrt(0.25 * m.nfacets() / surface_area);
+		cerr << "AUTOMATIC SCALE: " << scale << endl;
+	}
 	for(vec2 &v : seamless) v *= scale;
 	m.compute_opp();
 
@@ -39,16 +52,18 @@ int main(int argc, const char* argv[]) {
 
 	// Decimation
 	do { makeDelaunay(m, cg, seamless, feature); } while(collapse(m, cg, seamless, feature));
-	writeObj("out.obj", m, seamless);
+	writeObj("test.obj", m, seamless);
 
 	// Quantization
-	vector<vec2i> quv0 = quantize(m, cg, seamless, feature);
-	vector<vec2> quv(quv0.begin(), quv0.end());
-	writeObj("q.obj", m, quv);
+	const vector<vec2i> quv0 = quantize(m, cg, seamless, feature);
+	const vector<vec2> quv(quv0.begin(), quv0.end());
 
 	// Inprinting
-	auto [fineQ, uvQ] = transfert_coarse_to_fine(fine, f_uv, m, seamless, quv);
-	writeObj("fq.obj", fineQ, uvQ);
+	if(inprint) {
+		cerr << "Inprinting..." << endl;
+		auto [fineQ, uvQ] = transfert_coarse_to_fine(fine, f_uv, m, seamless, quv);
+		writeObj(out_name, fineQ, uvQ);
+	} else writeObj(out_name, m, quv);
 
 	return 0;
 }

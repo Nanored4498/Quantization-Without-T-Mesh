@@ -78,11 +78,7 @@ vector<vec2i> quantize(Mesh &m, const CutGraph &cg, const vector<vec2> &uv, cons
 		++ bfsID;
 		typedef pair<vec3, int> QEl;
 		const auto Comp = [](const vec3 &a, const vec3 &b)->bool {
-			if(a.x < b.x) return true;
-			if(a.x > b.x) return false;
-			if(a.y < b.y) return true;
-			if(a.y > b.y) return false;
-			return a.z < b.z;
+			return make_tuple(a.x, a.y, a.z) < make_tuple(b.x, b.y, b.z);
 		};
 		const auto Comp2 = [&](const QEl &a, const QEl &b)->bool { return !Comp(a.first, b.first); };
 		priority_queue<QEl, vector<QEl>, decltype(Comp2)> Q(Comp2);
@@ -177,45 +173,58 @@ vector<vec2i> quantize(Mesh &m, const CutGraph &cg, const vector<vec2> &uv, cons
 			const int oh = m.opp(h);
 			if(oh > h) continue;
 			for(const int d : {0, 1}) quv[h][d] = round(scale0 * duv[h][d]);
+			if(quv[h] == vec2i{0, 0}) {
+				if(abs(duv[h][0]) > abs(duv[h][1])) quv[h][0] = duv[h][0] < 0. ? -1 : 1; 
+				else quv[h][1] = duv[h][1] < 0. ? -1 : 1; 
+			}
 			if(oh != -1) quv[oh] = - vec2i(quv[h]).rotate90(cg.jump[oh]);
 		}
 		vector<vec2i> sumF(m.nfacets(), {0, 0});
 		for(const int h : m.corners()) sumF[m.f(h)] += quv[h];
-		for(const int d0 : {0, 1}) for(const int f0 : m.facets()) if(sumF[f0][d0] != 0) {
-			const int fd0 = (f0<<2) | (sumF[f0][d0] < 0 ? 2 : 0) | d0;
-			queue<int> Q;
-			vector<int> pred(4*m.nfacets()+1, -1);
-			Q.push(fd0);
-			pred[fd0] = -2;
-			while(!Q.empty()) {
-				const int fd = Q.front(); Q.pop();
-				const int f = fd >> 2, d = fd & 0b11;
-				if(f == m.nfacets() || ((fd0^fd) != 0b10 && ((d&0b10) ? sumF[f][d&0b01] > 0 : sumF[f][d&0b01] < 0))) {
-					for(int hd = pred[fd]; hd != -2;) {
-						const int h = hd >> 2, d = hd & 0b11;
-						quv[h] += addV[d];
-						sumF[m.f(h)] += addV[d];
-						const int oh = m.opp(h);
-						if(oh != -1) {
-							const int d2 = (d + cg.jump[oh]) & 0b11;
-							quv[oh] -= addV[d2];
-							sumF[m.f(oh)] -= addV[d2];
+		for(const int d0 : {0, 1}) for(const int f0 : m.facets()) {
+			while(sumF[f0][d0] != 0) {
+				const int fd0 = (f0<<2) | (sumF[f0][d0] < 0 ? 2 : 0) | d0;
+				queue<int> Q, Q2;
+				vector<int> pred(4*m.nfacets()+1, -1);
+				Q.push(fd0);
+				pred[fd0] = -2;
+				while(!Q.empty() || !Q2.empty()) {
+					if(Q.empty()) swap(Q, Q2);
+					const int fd = Q.front(); Q.pop();
+					const int f = fd >> 2, d = fd & 0b11;
+					if(f == m.nfacets() || (((fd0^fd) != 0b10 || abs(sumF[f0][d0]) > 1) && ((d&0b10) ? sumF[f][d&0b01] > 0 : sumF[f][d&0b01] < 0))) {
+						for(int hd = pred[fd]; hd != -2;) {
+							const int h = hd >> 2, d = hd & 0b11;
+							quv[h] += addV[d];
+							sumF[m.f(h)] += addV[d];
+							const int oh = m.opp(h);
+							if(oh != -1) {
+								const int d2 = (d + cg.jump[oh]) & 0b11;
+								quv[oh] -= addV[d2];
+								sumF[m.f(oh)] -= addV[d2];
+							}
+							hd = pred[(m.f(h)<<2) | (d^0b10)];
 						}
-						hd = pred[(m.f(h)<<2) | (d^0b10)];
+						break;
 					}
-					break;
-				}
-				for(const int h : Range(m.h(f, 0), m.h(f, 3))) {
-					if(has2BeNull[h][d&1] && abs(quv[h][d&1]) < abs((quv[h] + addV[d^2])[d&1])) continue;
-					const int h2 = m.opp(h);
-					const int f2 = h2 == -1 ? m.nfacets() : m.f(h2);
-					const int fd2 = (f2<<2) | (h2 == -1 ? 0 : ((d+cg.jump[h2]) & 0b11));
-					if(pred[fd2] != -1) continue;
-					pred[fd2] = (h<<2) | (d^0b10);
-					Q.push(fd2);
+					for(const int h : Range(m.h(f, 0), m.h(f, 3))) {
+						if(has2BeNull[h][d&1] && abs(quv[h][d&1]) < abs((quv[h] + addV[d^2])[d&1])) continue;
+						if((quv[h] + addV[d^2]) == vec2i{0, 0}) continue;
+						const int h2 = m.opp(h);
+						const int f2 = h2 == -1 ? m.nfacets() : m.f(h2);
+						const int fd2 = (f2<<2) | (h2 == -1 ? 0 : ((d+cg.jump[h2]) & 0b11));
+						if(pred[fd2] != -1) continue;
+						pred[fd2] = (h<<2) | (d^0b10);
+						if(pred[fd] != -2) quv[m.opp(pred[fd]>>2)] += addV[d];
+						quv[h] -= addV[d];
+						const int det2 = getDet(h);
+						if(pred[fd] != -2) quv[m.opp(pred[fd]>>2)] -= addV[d];
+						quv[h] += addV[d];
+						if(det2 <= 0 && det2 < getDet(h)) Q2.push(fd2);
+						else Q.push(fd2);
+					}
 				}
 			}
-			if(sumF[f0][d0] != 0) exit(1);
 		}
 		bool ok = true;
 		for(const int f : m.facets()) if(getDet(m.h(f, 0)) <= 0) {

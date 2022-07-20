@@ -82,3 +82,9 @@ private:
 std::tuple<Mesh, std::vector<vec2>, std::vector<bool>> readObj(const std::string filename);
 
 void writeObj(const std::string filename, const Mesh &m, const std::vector<vec2>& uv);
+
+inline double uvArea(const Mesh &m, const std::vector<vec2> &uv, int f) {
+	const vec2 u = uv[m.h(f, 1)] - uv[m.h(f, 0)];
+	const vec2 v = uv[m.h(f, 2)] - uv[m.h(f, 0)];
+	return 0.5 * (u.x*v.y - u.y*v.x);
+}
