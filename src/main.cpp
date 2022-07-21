@@ -39,7 +39,7 @@ int main(int argc, const char* argv[]) {
 	if(scale == -1) {
 		double surface_area = 0.;
 		for(const int f : m.facets()) surface_area += uvArea(m, seamless, f);
-		scale = sqrt(0.25 * m.nfacets() / surface_area);
+		scale = .5 * sqrt(m.nfacets() / surface_area);
 		cerr << "AUTOMATIC SCALE: " << scale << endl;
 	}
 	for(vec2 &v : seamless) v *= scale;

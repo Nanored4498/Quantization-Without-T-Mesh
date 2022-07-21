@@ -184,13 +184,13 @@ vector<vec2i> quantize(Mesh &m, const CutGraph &cg, const vector<vec2> &uv, cons
 		for(const int d0 : {0, 1}) for(const int f0 : m.facets()) {
 			while(sumF[f0][d0] != 0) {
 				const int fd0 = (f0<<2) | (sumF[f0][d0] < 0 ? 2 : 0) | d0;
-				queue<int> Q, Q2;
+				using QEl = pair<int, int>;
+				priority_queue<QEl, vector<QEl>, greater<QEl>> Q;
 				vector<int> pred(4*m.nfacets()+1, -1);
-				Q.push(fd0);
+				Q.emplace(0, fd0);
 				pred[fd0] = -2;
-				while(!Q.empty() || !Q2.empty()) {
-					if(Q.empty()) swap(Q, Q2);
-					const int fd = Q.front(); Q.pop();
+				while(!Q.empty()) {
+					const auto [dist, fd] = Q.top(); Q.pop();
 					const int f = fd >> 2, d = fd & 0b11;
 					if(f == m.nfacets() || (((fd0^fd) != 0b10 || abs(sumF[f0][d0]) > 1) && ((d&0b10) ? sumF[f][d&0b01] > 0 : sumF[f][d&0b01] < 0))) {
 						for(int hd = pred[fd]; hd != -2;) {
@@ -220,8 +220,10 @@ vector<vec2i> quantize(Mesh &m, const CutGraph &cg, const vector<vec2> &uv, cons
 						const int det2 = getDet(h);
 						if(pred[fd] != -2) quv[m.opp(pred[fd]>>2)] -= addV[d];
 						quv[h] += addV[d];
-						if(det2 <= 0 && det2 < getDet(h)) Q2.push(fd2);
-						else Q.push(fd2);
+						const int det = getDet(h);
+						if(det2 <= 0 && det2 < det) Q.emplace(dist + (1-det2)*100, fd2);
+						else if(det <= 0 && det < det2) Q.emplace(dist-20*(1-det), fd2);
+						else Q.emplace(dist+1, fd2);
 					}
 				}
 			}
