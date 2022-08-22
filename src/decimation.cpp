@@ -8,7 +8,7 @@
 
 using namespace std;
 
-void makeDelaunay(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature) {
+void makeDelaunay(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature, SparseMatrix &D) {
 	// Create a queue containing all haf-edges
 	vector<int> Q(m.ncorners()); iota(Q.begin(), Q.end(), 0);
 	vector<bool> inQ(m.ncorners(), true);
@@ -68,13 +68,15 @@ void makeDelaunay(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature
 
 		// Store new uvs
 		const int a = m.from(h), b = m.from(h2);
-		const vec2 aUV = uv[h];
-		const vec2 bUV = uv[nh];
-		const vec2 cUV = uv[ph];
+		const auto getVec2Row = [&](int h) { return vec2T<SparseMatrix::Row> { D.getRow(2*h), D.getRow(2*h+1) }; };
+		const vec2 aUV = uv[h];  const auto aMat = getVec2Row(h);
+		const vec2 bUV = uv[nh]; const auto bMat = getVec2Row(nh);
+		const vec2 cUV = uv[ph]; const auto cMat = getVec2Row(ph);
 		const vec2 dUV = bUV + (uv[ph2] - uv[h2]).rotate90(j);
+		const auto dMat = bMat + (getVec2Row(ph2) - getVec2Row(h2)).rotate90(j);
 
 		// Flip and update uvs and jumps
-		#define FLIP_UPDATE(_h_, _v_) m.h2v[_h_] = _v_; uv[_h_] = _v_##UV
+		#define FLIP_UPDATE(_h_, _v_) m.h2v[_h_] = _v_; uv[_h_] = _v_##UV; tie(D.getRow(2*_h_), D.getRow(2*_h_+1)) = _v_##Mat
 		FLIP_UPDATE(h, d);
 		FLIP_UPDATE(nh, c);
 		FLIP_UPDATE(ph, a);
@@ -99,11 +101,13 @@ void makeDelaunay(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature
 	}
 }
 
-bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature) {
+bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature, SparseMatrix &D) {
 	vector<bool> to_kill_v(m.nverts(), false);
 	vector<bool> to_kill_f(m.nfacets(), false);
 	vector<double> score(m.ncorners(), 0);
 	vector<double> minArea(m.nverts(), 0);
+
+	const auto getVec2Row = [&](int h) { return vec2T<SparseMatrix::Row> { D.getRow(2*h), D.getRow(2*h+1) }; };
 
 	// Compute min area per vertex
 	constexpr double INF = std::numeric_limits<double>::infinity();
@@ -134,6 +138,7 @@ bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature) {
 			}
 			const int nh2 = m.next(h2);
 			uv[ph] = uv[h2] + (uv[ph] - uv[nh]).rotate90(j);
+			tie(D.getRow(2*ph), D.getRow(2*ph+1)) = getVec2Row(h2) + (getVec2Row(ph) - getVec2Row(nh)).rotate90(j);
 			uv[nh] = uv[h2];
 			uv[h] = uv[nh2];
 		}
@@ -181,6 +186,7 @@ bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature) {
 
 	// Did any collapse occur
 	bool answer = false;
+	// int count = 0;
 
 	while(!Q.empty()) {
 		const auto [sco, h] = Q.top(); Q.pop();
@@ -286,6 +292,7 @@ bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature) {
 					Q.emplace(sco, e);
 			}
 		}
+		// if(++count > 1274) break;
 	}
 
 	if(!answer) return false;
@@ -316,6 +323,8 @@ bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature) {
 	uv.resize(nh);
 	feature.resize(nh);
 	m.compute_opp();
+	// for(const int v : m.verts()) for(const int h : m.one_ring(v)) assert(m.from(h) == v);
+	// cerr << "HERE" << endl;
 
 	return true;
 }

@@ -1,6 +1,7 @@
 #include "decimation.h"
 #include "quantization.h"
 #include "inprint.h"
+#include <cassert>
 
 using namespace std;
 
@@ -10,7 +11,7 @@ void help(const char* prog) {
 	cerr << "\t-h: show this help." << endl;
 	cerr << "\t-i: inprint the quantized map in the original mesh." << endl;
 	cerr << "\t-o `output.obj`: change the file in which the output will be written. Default is \"out.obj\"." << endl;
-	cerr << "\t-s `scale`: scale the input seamless map by `scale`." << endl;
+	cerr << "\t-s `scale`: scale the input seamless map by `scale` if `scale` is a numeric value. Otherwhise if `scale` is \"a\", an automatic scale value is computed." << endl;
 }
 
 int main(int argc, const char* argv[]) {
@@ -51,8 +52,11 @@ int main(int argc, const char* argv[]) {
 	const vector<vec2> f_uv = seamless;
 
 	// Decimation
-	do { makeDelaunay(m, cg, seamless, feature); } while(collapse(m, cg, seamless, feature));
-	writeObj("test.obj", m, seamless);
+	SparseMatrix D; D.setIdentity(m.ncorners());
+	for(const int v : m.verts()) for(const int h : m.one_ring(v)) assert(m.from(h) == v);
+	do { makeDelaunay(m, cg, seamless, feature, D); } while(collapse(m, cg, seamless, feature, D));
+	// writeObj("test.obj", m, seamless);
+	// cerr << "HERE2" << endl;
 
 	// Quantization
 	const vector<vec2i> quv0 = quantize(m, cg, seamless, feature);

@@ -1,8 +1,33 @@
 #pragma once
 
+#include <unordered_map>
+
 #include "mesh.h"
 #include "cut_graph.h"
 
-void makeDelaunay(Mesh &m, CutGraph &cg, std::vector<vec2> &uv, std::vector<bool> &feature);
+struct SparseMatrix {
+	struct Row : std::unordered_map<int, int> {
+		inline Row& operator+=(const Row &r) { for(const auto [i, v] : r) if((at(i) += v) == 0) erase(i); return *this; }
+		inline Row& operator-=(const Row &r) { for(const auto [i, v] : r) if((at(i) -= v) == 0) erase(i); return *this; }
+		inline Row operator-() const { Row r = *this; for(auto &[i, v] : r) v = -v; return r; }
+	};
 
-bool collapse(Mesh &m, CutGraph &cg, std::vector<vec2> &uv, std::vector<bool> &feature);
+	inline void setIdentity(int n) {
+		rows.resize(n);
+		for(int i : Range(n)) {
+			rows[i].clear();
+			rows[i][i] = 1;
+		}
+	}
+
+	inline const Row& getRow(int i) const { return rows[i]; }
+	inline Row& getRow(int i) { return rows[i]; }
+
+private:
+	std::vector<Row> rows;
+};
+
+
+void makeDelaunay(Mesh &m, CutGraph &cg, std::vector<vec2> &uv, std::vector<bool> &feature, SparseMatrix &D);
+
+bool collapse(Mesh &m, CutGraph &cg, std::vector<vec2> &uv, std::vector<bool> &feature, SparseMatrix &D);

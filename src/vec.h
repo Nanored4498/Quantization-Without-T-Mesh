@@ -2,6 +2,7 @@
 
 #include <iostream>
 #include <cmath>
+#include <tuple>
 
 template<int N, typename T, typename V>
 struct vec_base {
@@ -68,6 +69,13 @@ public:
 		for(int i = 1; i < N; ++i) stream << ", " << v[i];
 		return stream << ')';
 	}
+
+	// Casting
+	inline operator auto() { return tuple_cast(std::make_index_sequence<N>{}); }
+
+private:
+	template<std::size_t... I>
+	inline auto tuple_cast(std::index_sequence<I...>) { return std::tie(((T*)this)[I]...); }
 };
 
 template <typename T>
