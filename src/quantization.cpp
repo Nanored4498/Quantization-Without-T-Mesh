@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <random>
 #include <queue>
+#include <cassert>
 
 using namespace std;
 typedef long long ll;
@@ -242,6 +243,9 @@ vector<vec2i> quantize(Mesh &m, const CutGraph &cg, const vector<vec2> &uv, cons
 	}
 	cerr << "Scale: " << scale0 << endl;
 
+	// Check features
+	for(const int h : m.corners()) for(const int d : Range(2)) if(has2BeNull[h][d]) assert(quv[h][d] == 0);
+
 	// Compute weights and E
 	for(const int f : m.facets()) computeW(m.h(f, 0));
 	double E = getE();
@@ -249,7 +253,7 @@ vector<vec2i> quantize(Mesh &m, const CutGraph &cg, const vector<vec2> &uv, cons
 
 	int countBetter0 = 0, countBetter = 1;
 	const auto update = [&](int h)->bool {
-		for(const int d : Range(4)) if(!has2BeNull[d&1][h] || abs((quv[h]+addV[d])[d&1]) < abs(quv[h][d&1]))
+		for(const int d : Range(4)) if(!has2BeNull[h][d&1] || abs((quv[h]+addV[d])[d&1]) < abs(quv[h][d&1]))
 			if(applyPath(find_cycle(h, d), E)) {
 				cerr << '\r' << E << "        ";
 				if(((++ countBetter)%10) == 0) cerr << endl;
@@ -266,6 +270,9 @@ vector<vec2i> quantize(Mesh &m, const CutGraph &cg, const vector<vec2> &uv, cons
 		for(const int h : order) update(h);
 	}
 	if(countBetter%10 != 0) cerr << endl;
+
+	// Check features
+	for(const int h : m.corners()) for(const int d : Range(2)) if(has2BeNull[h][d]) assert(quv[h][d] == 0);
 
 	// integrate quv
 	vector<bool> seen(m.ncorners(), false);
