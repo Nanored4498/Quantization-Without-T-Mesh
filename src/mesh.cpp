@@ -93,6 +93,8 @@ tuple<Mesh, vector<vec2>, vector<bool>> readObj(const string filename) {
 	in.close();
 	vector<bool> feature(m.ncorners(), false);
 	for(const int h : m.corners()) feature[h] = edges.count(pair<int, int>(min(m.from(h), m.to(h)), max(m.from(h), m.to(h))));
+	m.compute_opp();
+	for(const int h : m.corners()) if(m.opp(h) == -1) feature[h] = true;
 	return make_tuple(move(m), move(uv), move(feature));
 }
 

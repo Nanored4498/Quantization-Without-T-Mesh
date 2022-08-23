@@ -54,7 +54,7 @@ struct Mesh {
 			int h;
 			iterator(): m(nullptr), h(-1) {}
 			iterator(const Mesh *m, int h): m(m), h(h) {}
-			iterator& operator++() { h = m->next_around_vertex(h); if(h == m->v2h(m->h2v[h])) h = -1; return *this; }
+			iterator& operator++() { h = m->next_around_vertex(h); if(h != -1 && h == m->v2h(m->h2v[h])) h = -1; return *this; }
 			bool operator!=(const iterator& rhs) const { return h != rhs.h; }
 			const int &operator*() const { return h; }
 		};

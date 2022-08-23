@@ -10,7 +10,7 @@ void help(const char* prog) {
 	cerr << "\t-h: show this help." << endl;
 	cerr << "\t-i: inprint the quantized map in the original mesh." << endl;
 	cerr << "\t-o `output.obj`: change the file in which the output will be written. Default is \"out.obj\"." << endl;
-	cerr << "\t-s `scale`: scale the input seamless map by `scale`." << endl;
+	cerr << "\t-s `scale`: scale the input seamless map by `scale` if `scale` is a numeric value. Otherwhise if `scale` is \"a\", an automatic scale value is computed." << endl;
 }
 
 int main(int argc, const char* argv[]) {
@@ -43,7 +43,6 @@ int main(int argc, const char* argv[]) {
 		cerr << "AUTOMATIC SCALE: " << scale << endl;
 	}
 	for(vec2 &v : seamless) v *= scale;
-	m.compute_opp();
 
 	// Get cut graph
 	CutGraph cg = compute_cut_graph(m, seamless);
@@ -52,7 +51,6 @@ int main(int argc, const char* argv[]) {
 
 	// Decimation
 	do { makeDelaunay(m, cg, seamless, feature); } while(collapse(m, cg, seamless, feature));
-	writeObj("test.obj", m, seamless);
 
 	// Quantization
 	const vector<vec2i> quv0 = quantize(m, cg, seamless, feature);

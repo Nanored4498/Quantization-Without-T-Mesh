@@ -85,7 +85,7 @@ void makeDelaunay(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature
 		FLIP_UPDATE_2(ph, nh);
 		FLIP_UPDATE_2(ph, ph2);
 		FLIP_UPDATE_2(ph, nh2);
-		for(const int e : {ph, ph2, nh, nh2}) m.getOpp()[m.opp(e)] = e;
+		for(const int e : {ph, ph2, nh, nh2}) if(m.opp(e) != -1) m.getOpp()[m.opp(e)] = e;
 		if(m.v2h(a) == h || m.v2h(a) == nh2) m.getV2H()[a] = ph;
 		if(m.v2h(b) == nh || m.v2h(b) == h2) m.getV2H()[b] = ph2;
 		if(m.v2h(c) == ph)  m.getV2H()[c] = nh;
