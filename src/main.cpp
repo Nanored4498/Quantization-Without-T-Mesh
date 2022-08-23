@@ -52,7 +52,7 @@ int main(int argc, const char* argv[]) {
 	const vector<vec2> f_uv = seamless;
 
 	// Decimation
-	SparseMatrix D; D.setIdentity(m.ncorners());
+	SparseMatrix D; D.setIdentity(2*m.ncorners());
 	for(const int v : m.verts()) for(const int h : m.one_ring(v)) assert(m.from(h) == v);
 	do { makeDelaunay(m, cg, seamless, feature, D); } while(collapse(m, cg, seamless, feature, D));
 	// writeObj("test.obj", m, seamless);

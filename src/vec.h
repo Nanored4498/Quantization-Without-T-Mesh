@@ -71,9 +71,14 @@ public:
 	}
 
 	// Casting
-	inline operator auto() { return tuple_cast(std::make_index_sequence<N>{}); }
+	inline auto asTuple() const { return tuple_cast(std::make_index_sequence<N>{}); }
+	inline auto asTuple() { return tuple_cast(std::make_index_sequence<N>{}); }
+	inline operator auto() const { return asTuple(); }
+	inline operator auto() { return asTuple(); }
 
 private:
+	template<std::size_t... I>
+	inline auto tuple_cast(std::index_sequence<I...>) const { return std::tie(((const T *)this)[I]...); }
 	template<std::size_t... I>
 	inline auto tuple_cast(std::index_sequence<I...>) { return std::tie(((T*)this)[I]...); }
 };

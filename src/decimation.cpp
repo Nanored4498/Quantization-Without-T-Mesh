@@ -76,7 +76,7 @@ void makeDelaunay(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature
 		const auto dMat = bMat + (getVec2Row(ph2) - getVec2Row(h2)).rotate90(j);
 
 		// Flip and update uvs and jumps
-		#define FLIP_UPDATE(_h_, _v_) m.h2v[_h_] = _v_; uv[_h_] = _v_##UV; tie(D.getRow(2*_h_), D.getRow(2*_h_+1)) = _v_##Mat
+		#define FLIP_UPDATE(_h_, _v_) m.h2v[_h_] = _v_; uv[_h_] = _v_##UV; tie(D.getRow(2*_h_), D.getRow(2*_h_+1)) = _v_##Mat.asTuple()
 		FLIP_UPDATE(h, d);
 		FLIP_UPDATE(nh, c);
 		FLIP_UPDATE(ph, a);
@@ -108,6 +108,7 @@ bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature, Sp
 	vector<double> minArea(m.nverts(), 0);
 
 	const auto getVec2Row = [&](int h) { return vec2T<SparseMatrix::Row> { D.getRow(2*h), D.getRow(2*h+1) }; };
+	const auto getVec2RowRef = [&](int h) { return tie(D.getRow(2*h), D.getRow(2*h+1)); };
 
 	// Compute min area per vertex
 	constexpr double INF = std::numeric_limits<double>::infinity();
@@ -138,9 +139,13 @@ bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature, Sp
 			}
 			const int nh2 = m.next(h2);
 			uv[ph] = uv[h2] + (uv[ph] - uv[nh]).rotate90(j);
-			tie(D.getRow(2*ph), D.getRow(2*ph+1)) = getVec2Row(h2) + (getVec2Row(ph) - getVec2Row(nh)).rotate90(j);
+			cerr << getVec2Row(ph).x.size() << ", " << getVec2Row(ph).y.size() << "  ==>  ";
+			getVec2RowRef(ph) = getVec2Row(h2) + (getVec2Row(ph) - getVec2Row(nh)).rotate90(j);
+			cerr << getVec2Row(ph).x.size() << ", " << getVec2Row(ph).y.size() << endl;
 			uv[nh] = uv[h2];
+			getVec2RowRef(nh) = getVec2Row(h2);
 			uv[h] = uv[nh2];
+			getVec2RowRef(h) = getVec2Row(nh2);
 		}
 	};
 	
@@ -179,9 +184,11 @@ bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature, Sp
 	// Init queue
 	typedef pair<double, int> QEl;
 	vector<QEl> initQ(0);
+	cerr << "INIT" << endl;
 	for(const int v : m.verts()) if(!isinf(minArea[v] = getMinArea(v)))
 		for(const int h : m.one_ring(v)) if(!isinf(score[h] = getScore(h)))
 			initQ.emplace_back(score[h], h);
+	cerr << "INIT END" << endl;
 	priority_queue<QEl, std::vector<QEl>, greater<QEl>> Q(greater<QEl>(), move(initQ));
 
 	// Did any collapse occur
@@ -253,8 +260,10 @@ bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature, Sp
 
 		// Make uv[a] = uv[b]
 		const vec2 uvb = uv[nh];
+		const auto matb = getVec2Row(nh);
 		for(const int e : incident) {
 			uv[e] = uvb;
+			getVec2RowRef(e) = matb.asTuple();
 			m.h2v[e] = v2;
 		}
 
@@ -311,6 +320,7 @@ bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature, Sp
 			m.h2v[nh] = old2new[m.h2v[h]];
 			cg.jump[nh] = cg.jump[h];
 			uv[nh] = uv[h];
+			getVec2RowRef(nh) = getVec2Row(h);
 			feature[nh] = feature[h];
 		}
 		++ nf;
@@ -321,6 +331,7 @@ bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature, Sp
 	cg.jump.resize(nh);
 	cg.valence.resize(nv);
 	uv.resize(nh);
+	D.resize(2*nh);
 	feature.resize(nh);
 	m.compute_opp();
 	// for(const int v : m.verts()) for(const int h : m.one_ring(v)) assert(m.from(h) == v);
