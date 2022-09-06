@@ -43,11 +43,12 @@ int main(int argc, const char* argv[]) {
 
 	// Read input
 	auto [m, seamless, feature] = readObj(argv[argc-1]);
+	cerr << "INPUT: \t" << m.nverts() << " verts \t" << m.nfacets() << " facets" << endl; 
 	if(scale == -1) {
 		double surface_area = 0.;
 		for(const int f : m.facets()) surface_area += uvArea(m, seamless, f);
 		scale = .3 * sqrt(m.nfacets() / surface_area);
-		cerr << "AUTOMATIC SCALE: " << scale << endl;
+		cerr << "AUTOMATIC RESCALE: " << scale << endl;
 	}
 	for(vec2 &v : seamless) v *= scale;
 
@@ -60,6 +61,7 @@ int main(int argc, const char* argv[]) {
 	SparseMatrix D;
 	if(!matrix_name.empty()) D.setIdentity(2*m.ncorners());
 	do { makeDelaunay(m, cg, seamless, feature, D); } while(collapse(m, cg, seamless, feature, D));
+	cerr << "DECIMATION: \t" << m.nverts() << " verts \t" << m.nfacets() << " facets" << endl; 
 	if(!matrix_name.empty()) {
 		ofstream dfile(matrix_name);
 		dfile << D.size() << '\n';
@@ -68,12 +70,13 @@ int main(int argc, const char* argv[]) {
 	}
 
 	// Quantization
+	cerr << "QUANTIZATION" << endl;
 	const vector<vec2i> quv0 = quantize(m, cg, seamless, feature, coarse_energy);
 	const vector<vec2> quv(quv0.begin(), quv0.end());
 
 	// Inprinting
 	if(inprint) {
-		cerr << "Inprinting..." << endl;
+		cerr << "INPRINTING..." << endl;
 		auto [fineQ, uvQ] = transfert_coarse_to_fine(fine, f_uv, m, seamless, quv);
 		writeObj(out_name, fineQ, uvQ);
 	} else writeObj(out_name, m, quv);
