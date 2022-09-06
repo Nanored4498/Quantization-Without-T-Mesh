@@ -33,6 +33,7 @@ struct SparseMatrix {
 		}
 	}
 
+	inline bool empty() const { return _rows.empty(); }
 	inline std::size_t size() const { return _rows.size(); }
 	inline void resize(int n) { _rows.resize(n); }
 

@@ -11,8 +11,9 @@ void help(const char* prog) {
 	cerr << "OPTION:" << endl;
 	cerr << "\t-h: show this help." << endl;
 	cerr << "\t-i: inprint the quantized map in the original mesh." << endl;
-	cerr << "\t-o `output.obj`: change the file in which the output will be written. Default is \"out.obj\"." << endl;
+	cerr << "\t-o `ouput path`: change the file in which the output will be written. Default is \"out.obj\"." << endl;
 	cerr << "\t-s `scale`: scale the input seamless map by `scale` if `scale` is a numeric value. Otherwhise if `scale` is \"a\", an automatic scale value is computed." << endl;
+	cerr << "\t-d `matrix file path`: output the matrix in the file given in parameter." << endl;
 }
 
 int main(int argc, const char* argv[]) {
@@ -25,6 +26,7 @@ int main(int argc, const char* argv[]) {
 	double scale = 1.;
 	bool inprint = false;
 	string out_name = "out.obj";
+	string matrix_name = "";
 	for(int i = 1; i+1 < argc; ++i) {
 		if(string(argv[i]) == "-s") {
 			if(string(argv[i+1]) == "a") scale = -1, ++i;
@@ -34,6 +36,7 @@ int main(int argc, const char* argv[]) {
 			return 0;
 		} else if(string(argv[i]) == "-i") inprint = true;
 		else if(string(argv[i]) == "-o") out_name = argv[++i];
+		else if(string(argv[i]) == "-d") matrix_name = argv[++i];
 	}
 
 	// Read input
@@ -53,15 +56,16 @@ int main(int argc, const char* argv[]) {
 	const vector<vec2> f_uv = seamless;
 
 	// Decimation
-	SparseMatrix D; D.setIdentity(2*m.ncorners());
+	SparseMatrix D;
+	if(!matrix_name.empty()) D.setIdentity(2*m.ncorners());
 	for(const int v : m.verts()) for(const int h : m.one_ring(v)) assert(m.from(h) == v);
 	do { makeDelaunay(m, cg, seamless, feature, D); } while(collapse(m, cg, seamless, feature, D));
-	ofstream dfile("D.txt");
-	dfile << D.size() << '\n';
-	for(const SparseMatrix::Row &r : D.rows()) dfile << r << '\n';
-	dfile.close();
-	// writeObj("test.obj", m, seamless);
-	// cerr << "HERE2" << endl;
+	if(!matrix_name.empty()) {
+		ofstream dfile(matrix_name);
+		dfile << D.size() << '\n';
+		for(const SparseMatrix::Row &r : D.rows()) dfile << r << '\n';
+		dfile.close();
+	}
 
 	// Quantization
 	const vector<vec2i> quv0 = quantize(m, cg, seamless, feature);

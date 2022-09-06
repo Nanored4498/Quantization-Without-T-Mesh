@@ -118,7 +118,10 @@ void makeDelaunay(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature
 
 		// Store new uvs
 		const int a = m.from(h), b = m.from(h2);
-		const auto getVec2Row = [&](int h) { return vec2T<SparseMatrix::Row> { D.getRow(2*h), D.getRow(2*h+1) }; };
+		const auto getVec2Row = [&](int h) {
+			if(D.empty()) return vec2T<SparseMatrix::Row> {{},{}}; 
+			return vec2T<SparseMatrix::Row> { D.getRow(2*h), D.getRow(2*h+1) };
+		};
 		const vec2 aUV = uv[h];  const auto aMat = getVec2Row(h);
 		const vec2 bUV = uv[nh]; const auto bMat = getVec2Row(nh);
 		const vec2 cUV = uv[ph]; const auto cMat = getVec2Row(ph);
@@ -126,7 +129,7 @@ void makeDelaunay(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature
 		const auto dMat = bMat + (getVec2Row(ph2) - getVec2Row(h2)).rotate90(j);
 
 		// Flip and update uvs and jumps
-		#define FLIP_UPDATE(_h_, _v_) m.h2v[_h_] = _v_; uv[_h_] = _v_##UV; D.getRow(2*_h_) = _v_##Mat.x; D.getRow(2*_h_+1) = _v_##Mat.y
+		#define FLIP_UPDATE(_h_, _v_) m.h2v[_h_] = _v_; uv[_h_] = _v_##UV; if(!D.empty()) { D.getRow(2*_h_) = _v_##Mat.x; D.getRow(2*_h_+1) = _v_##Mat.y; }
 		FLIP_UPDATE(h, d);
 		FLIP_UPDATE(nh, c);
 		FLIP_UPDATE(ph, a);
@@ -159,7 +162,7 @@ bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature, Sp
 
 	const auto getVec2Row = [&](int h) { return vec2T<SparseMatrix::Row> { D.getRow(2*h), D.getRow(2*h+1) }; };
 	const auto setDrow = [&](int h, const vec2T<SparseMatrix::Row> &r) { D.getRow(2*h) = r.x; D.getRow(2*h+1) = r.y; };
-	const auto cpyDrow = [&](int h, int h2) { D.getRow(2*h) = D.getRow(2*h2); D.getRow(2*h+1) = D.getRow(2*h2+1); };
+	const auto cpyDrow = [&](int h, int h2) { if(D.empty()) return; D.getRow(2*h) = D.getRow(2*h2); D.getRow(2*h+1) = D.getRow(2*h2+1); };
 
 	// Compute min area per vertex
 	constexpr double INF = std::numeric_limits<double>::infinity();
@@ -175,7 +178,7 @@ bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature, Sp
 	};
 
 	// Make zero jump func (assume a is not a singularity)
-	const auto makeZJ = [&](int v, bool updateD=true)->void {
+	const auto makeZJ = [&](int v, bool updateD)->void {
 		for(const int h : m.one_ring(v)) if(h != m.v2h(v)) {
 			const int h2 = m.opp(h);
 			assert(h2 != -1);
@@ -279,7 +282,7 @@ bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature, Sp
 		answer = true;
 
 		// Make zero jumps around vertex a
-		makeZJ(v);
+		makeZJ(v, !D.empty());
 
 		// update jumps through deleted faces
 		const int ph = m.prev(h);
