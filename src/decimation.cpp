@@ -8,6 +8,56 @@
 
 using namespace std;
 
+//=======================
+// SPARSE MATRIX ALGEBRA
+//=======================
+
+SparseMatrix::Row& SparseMatrix::Row::operator+=(const Row &r) {
+	SparseMatrix::Row s; s.reserve(size() + r.size());
+	auto i = cbegin(), j = r.begin();
+	while(i != cend() && j != r.end()) {
+		if(i->first < j->first) s.push_back(*(i++));
+		else if(i->first > j->first) s.push_back(*(j++));
+		else {
+			const int v = i->second + j->second;
+			if(v) s.emplace_back(i->first, v);
+			++i; ++j;
+		}
+	}
+	s.insert(s.end(), i, cend());
+	*this = move(s);
+	this->insert(end(), j, r.end());
+	return *this;
+}
+
+SparseMatrix::Row& SparseMatrix::Row::operator-=(const SparseMatrix::Row &r) {
+	Row s; s.reserve(size() + r.size());
+	auto i = cbegin(), j = r.begin();
+	while(i != cend() && j != r.end()) {
+		if(i->first < j->first) s.push_back(*(i++));
+		else if(i->first > j->first) s.emplace_back(move(neg(*(j++))));
+		else {
+			const int v = i->second - j->second;
+			if(v) s.emplace_back(i->first, v);
+			++i; ++j;
+		}
+	}
+	s.insert(s.end(), i, cend());
+	*this = move(s);
+	std::transform(j, r.end(), std::back_inserter(*this), neg);
+	return *this;
+}
+
+SparseMatrix::Row SparseMatrix::Row::operator-() const {
+	SparseMatrix::Row r(size());
+	std::transform(begin(), end(), r.begin(), neg);
+	return r;
+}
+
+//=======================
+// DECIMAMTION STEPS
+//=======================
+
 void makeDelaunay(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature, SparseMatrix &D) {
 	// Create a queue containing all haf-edges
 	vector<int> Q(m.ncorners()); iota(Q.begin(), Q.end(), 0);
@@ -76,7 +126,7 @@ void makeDelaunay(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature
 		const auto dMat = bMat + (getVec2Row(ph2) - getVec2Row(h2)).rotate90(j);
 
 		// Flip and update uvs and jumps
-		#define FLIP_UPDATE(_h_, _v_) m.h2v[_h_] = _v_; uv[_h_] = _v_##UV; tie(D.getRow(2*_h_), D.getRow(2*_h_+1)) = _v_##Mat.asTuple()
+		#define FLIP_UPDATE(_h_, _v_) m.h2v[_h_] = _v_; uv[_h_] = _v_##UV; D.getRow(2*_h_) = _v_##Mat.x; D.getRow(2*_h_+1) = _v_##Mat.y
 		FLIP_UPDATE(h, d);
 		FLIP_UPDATE(nh, c);
 		FLIP_UPDATE(ph, a);
@@ -108,7 +158,8 @@ bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature, Sp
 	vector<double> minArea(m.nverts(), 0);
 
 	const auto getVec2Row = [&](int h) { return vec2T<SparseMatrix::Row> { D.getRow(2*h), D.getRow(2*h+1) }; };
-	const auto getVec2RowRef = [&](int h) { return tie(D.getRow(2*h), D.getRow(2*h+1)); };
+	const auto setDrow = [&](int h, const vec2T<SparseMatrix::Row> &r) { D.getRow(2*h) = r.x; D.getRow(2*h+1) = r.y; };
+	const auto cpyDrow = [&](int h, int h2) { D.getRow(2*h) = D.getRow(2*h2); D.getRow(2*h+1) = D.getRow(2*h2+1); };
 
 	// Compute min area per vertex
 	constexpr double INF = std::numeric_limits<double>::infinity();
@@ -124,7 +175,7 @@ bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature, Sp
 	};
 
 	// Make zero jump func (assume a is not a singularity)
-	const auto makeZJ = [&](int v)->void {
+	const auto makeZJ = [&](int v, bool updateD=true)->void {
 		for(const int h : m.one_ring(v)) if(h != m.v2h(v)) {
 			const int h2 = m.opp(h);
 			assert(h2 != -1);
@@ -138,14 +189,14 @@ bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature, Sp
 				cg.jump[oe] = (4 - cg.jump[e]) % 4;
 			}
 			const int nh2 = m.next(h2);
-			uv[ph] = uv[h2] + (uv[ph] - uv[nh]).rotate90(j);
-			cerr << getVec2Row(ph).x.size() << ", " << getVec2Row(ph).y.size() << "  ==>  ";
-			getVec2RowRef(ph) = getVec2Row(h2) + (getVec2Row(ph) - getVec2Row(nh)).rotate90(j);
-			cerr << getVec2Row(ph).x.size() << ", " << getVec2Row(ph).y.size() << endl;
+			uv[ph] = (uv[ph] -= uv[nh]).rotate90(j) += uv[h2];
 			uv[nh] = uv[h2];
-			getVec2RowRef(nh) = getVec2Row(h2);
 			uv[h] = uv[nh2];
-			getVec2RowRef(h) = getVec2Row(nh2);
+			if(updateD) {
+				setDrow(ph, (getVec2Row(ph) -= getVec2Row(nh)).rotate90(j) += getVec2Row(h2));
+				cpyDrow(nh, h2);
+				cpyDrow(h, nh2);
+			}
 		}
 	};
 	
@@ -162,13 +213,16 @@ bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature, Sp
 		for(const int e : m.one_ring(v)) countFeature += feature[e];
 		if(countFeature > 0 && (countFeature != 2 || !feature[h])) return INF;
 		// =============
-		makeZJ(v);
+		vector<tuple<int, vec2, int>> old;
+		for(const int e0 : m.one_ring(v)) for(const int e : {e0, m.next(e0), m.prev(e0)}) old.emplace_back(e, uv[e], cg.jump[e]);
+		makeZJ(v, false);
 		const vec2 uvb = uv[m.next(h)];
 		double nma = std::numeric_limits<double>::max();
 		for(const int e : m.one_ring(v)) if(e != h && e != ph) {
 			const int ne = m.next(e), pe = m.prev(e);
 			nma = std::min(nma, (uv[ne].x - uvb.x) * (uv[pe].y - uvb.y) - (uv[ne].y - uvb.y) * (uv[pe].x - uvb.x));
 		}
+		for(const auto &[e, u, j] : old) { uv[e] = u; cg.jump[e] = j; if(const int oe = m.opp(e); oe != -1) cg.jump[oe] = (4-j)%4; }
 		// The new ring can't be empty and new triangles can't be inverted
 		if(nma == std::numeric_limits<double>::max() || (nma < 2e-2 && minArea[v] > nma)) return INF;
 		// Highest priotity to small edges
@@ -179,16 +233,14 @@ bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature, Sp
 		// And finally to least bad
 		return 1.e5 + minArea[v] / nma;
 	};
-	const double SCORE_EPS = 4.e-7;
+	const double SCORE_EPS = 1.e-6;
 
 	// Init queue
 	typedef pair<double, int> QEl;
 	vector<QEl> initQ(0);
-	cerr << "INIT" << endl;
 	for(const int v : m.verts()) if(!isinf(minArea[v] = getMinArea(v)))
 		for(const int h : m.one_ring(v)) if(!isinf(score[h] = getScore(h)))
 			initQ.emplace_back(score[h], h);
-	cerr << "INIT END" << endl;
 	priority_queue<QEl, std::vector<QEl>, greater<QEl>> Q(greater<QEl>(), move(initQ));
 
 	// Did any collapse occur
@@ -259,11 +311,9 @@ bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature, Sp
 		}
 
 		// Make uv[a] = uv[b]
-		const vec2 uvb = uv[nh];
-		const auto matb = getVec2Row(nh);
 		for(const int e : incident) {
-			uv[e] = uvb;
-			getVec2RowRef(e) = matb.asTuple();
+			uv[e] = uv[nh];
+			cpyDrow(e, nh);
 			m.h2v[e] = v2;
 		}
 
@@ -301,7 +351,6 @@ bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature, Sp
 					Q.emplace(sco, e);
 			}
 		}
-		// if(++count > 1274) break;
 	}
 
 	if(!answer) return false;
@@ -320,7 +369,7 @@ bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature, Sp
 			m.h2v[nh] = old2new[m.h2v[h]];
 			cg.jump[nh] = cg.jump[h];
 			uv[nh] = uv[h];
-			getVec2RowRef(nh) = getVec2Row(h);
+			cpyDrow(nh, h);
 			feature[nh] = feature[h];
 		}
 		++ nf;
@@ -334,8 +383,6 @@ bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature, Sp
 	D.resize(2*nh);
 	feature.resize(nh);
 	m.compute_opp();
-	// for(const int v : m.verts()) for(const int h : m.one_ring(v)) assert(m.from(h) == v);
-	// cerr << "HERE" << endl;
 
 	return true;
 }

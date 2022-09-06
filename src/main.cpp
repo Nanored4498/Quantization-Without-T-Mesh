@@ -2,6 +2,7 @@
 #include "quantization.h"
 #include "inprint.h"
 #include <cassert>
+#include <fstream>
 
 using namespace std;
 
@@ -55,6 +56,10 @@ int main(int argc, const char* argv[]) {
 	SparseMatrix D; D.setIdentity(2*m.ncorners());
 	for(const int v : m.verts()) for(const int h : m.one_ring(v)) assert(m.from(h) == v);
 	do { makeDelaunay(m, cg, seamless, feature, D); } while(collapse(m, cg, seamless, feature, D));
+	ofstream dfile("D.txt");
+	dfile << D.size() << '\n';
+	for(const SparseMatrix::Row &r : D.rows()) dfile << r << '\n';
+	dfile.close();
 	// writeObj("test.obj", m, seamless);
 	// cerr << "HERE2" << endl;
 

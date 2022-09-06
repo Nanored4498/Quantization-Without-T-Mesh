@@ -6,34 +6,42 @@
 #include "cut_graph.h"
 
 struct SparseMatrix {
-	struct Row : std::unordered_map<int, int> {
-		inline Row& operator+=(const Row &r) { for(const auto [i, v] : r) if(((*this)[i] += v) == 0) erase(i); return *this; }
-		inline Row& operator-=(const Row &r) { for(const auto [i, v] : r) if(((*this)[i] -= v) == 0) erase(i); return *this; }
-		inline Row operator-() const { Row r = *this; for(auto &[i, v] : r) v = -v; return r; }
+	struct Row : std::vector<std::pair<int, int>> {
+		inline Row(std::size_t size=0): std::vector<std::pair<int, int>>(size) {}
+
+		Row& operator+=(const Row &r);
+		Row& operator-=(const Row &r);
+		Row operator-() const;
+		
 		inline friend std::ostream& operator<<(std::ostream &stream, const Row &r) {
-			for(const auto [i, v] : r) {
+			if(!r.empty()) for(const auto &[i, v] : r) {
 				if(i != r.begin()->first) stream << " + ";
 				stream << v << " X" << i;
 			}
 			return stream;
 		}
+
+	private:
+		static inline value_type neg(const value_type &a) { return {a.first, -a.second}; };
 	};
 
 	inline void setIdentity(int n) {
-		rows.resize(n);
+		_rows.resize(n);
 		for(int i : Range(n)) {
-			rows[i].clear();
-			rows[i][i] = 1;
+			_rows[i].clear();
+			_rows[i].emplace_back(i, 1);
 		}
 	}
 
-	inline void resize(int n) { rows.resize(n); }
+	inline std::size_t size() const { return _rows.size(); }
+	inline void resize(int n) { _rows.resize(n); }
 
-	inline const Row& getRow(int i) const { return rows[i]; }
-	inline Row& getRow(int i) { return rows[i]; }
+	inline const std::vector<Row>& rows() const { return _rows; }
+	inline const Row& getRow(int i) const { return _rows[i]; }
+	inline Row& getRow(int i) { return _rows[i]; }
 
 private:
-	std::vector<Row> rows;
+	std::vector<Row> _rows;
 };
 
 
