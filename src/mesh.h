@@ -7,17 +7,18 @@
 #include <tuple>
 
 struct Range {
-	int a, b;
-	Range(int a, int b): a(a), b(b) {}
-	Range(int b): a(0), b(b) {}
-	struct iterator {
+	const int a, b;
+	inline Range(int a, int b): a(a), b(b) {}
+	inline Range(int b): a(0), b(b) {}
+	struct iterator : std::iterator<std::forward_iterator_tag, int> {
 		int i;
-		iterator& operator++() { ++i; return *this; }
-		bool operator!=(const iterator& rhs) const { return i != rhs.i; }
-		const int &operator*() const { return i; }
+		inline iterator(int i): i(i) {}
+		inline iterator& operator++() { ++i; return *this; }
+		inline bool operator!=(const iterator& rhs) const { return i != rhs.i; }
+		inline const int &operator*() const { return i; }
 	};
-	iterator begin() const { return {a}; }
-	iterator end  () const { return {b}; }
+	inline iterator begin() const { return {a}; }
+	inline iterator end  () const { return {b}; }
 };
 
 struct Mesh {
@@ -52,28 +53,29 @@ struct Mesh {
 		struct iterator : std::iterator<std::forward_iterator_tag, int> {
 			const Mesh *m;
 			int h;
-			iterator(): m(nullptr), h(-1) {}
-			iterator(const Mesh *m, int h): m(m), h(h) {}
-			iterator& operator++() { h = m->next_around_vertex(h); if(h != -1 && h == m->v2h(m->h2v[h])) h = -1; return *this; }
-			bool operator!=(const iterator& rhs) const { return h != rhs.h; }
-			const int &operator*() const { return h; }
+			inline iterator(): m(nullptr), h(-1) {}
+			inline iterator(const Mesh *m, int h): m(m), h(h) {}
+			inline iterator& operator++() { h = m->next_around_vertex(h); if(h != -1 && h == m->v2h(m->h2v[h])) h = -1; return *this; }
+			inline bool operator!=(const iterator& rhs) const { return h != rhs.h; }
+			inline const int &operator*() const { return h; }
 		};
-		iterator begin() const { return {m, h0}; }
-		iterator end  () const { return {}; }
+		inline iterator begin() const { return {m, h0}; }
+		inline iterator end  () const { return {}; }
 	};
-	OneRing one_ring(int v) const { return OneRing(this, v); }
-	bool is_boundary_vert(int v) const { return opp(v2h(v)) == -1; }
+	inline OneRing one_ring(int v) const { return OneRing(this, v); }
+	inline bool is_boundary_vert(int v) const { return opp(v2h(v)) == -1; }
 
 	// Convertion
 	inline int f(int h) const { return h/3; }
 	inline int h(int f, int i) const { return 3*f+i; }
 	inline int v(int f, int i) const { return h2v[h(f, i)]; }
+	inline Range hs(int f) const { return Range(h(f, 0), h(f, 3)); }
 
 	void compute_opp();
 
 	// DANGER!!! BE CAREFULL!!!
-	std::vector<int>& getOpp() { return _opp; }
-	std::vector<int>& getV2H() { return _v2h; }
+	inline std::vector<int>& getOpp() { return _opp; }
+	inline std::vector<int>& getV2H() { return _v2h; }
 
 private:
 	std::vector<int> _opp, _v2h;

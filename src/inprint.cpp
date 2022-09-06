@@ -2,6 +2,7 @@
 #include <array>
 #include <numeric>
 #include <map>
+#include <algorithm>
 
 using namespace std;
 
@@ -66,7 +67,7 @@ vector<int> gather_all_overlapping_triangles(const Mesh &m, int f0, vector<vec2>
 	};
 	add(f0);
 	for(int ind = 0; ind < (int) faces.size(); ++ind) {
-		for(const int h : Range(m.h(faces[ind], 0), m.h(faces[ind], 3))) {
+		for(const int h : m.hs(faces[ind])) {
 			const int opp = m.opp(h);
 			if(opp == -1) continue;
 			if(visited[m.f(opp)]) continue;
@@ -93,7 +94,7 @@ vector<int> gather_all_overlapping_triangles(const Mesh &m, int f0, vector<vec2>
 }
 
 void reconnect(Mesh &m) {
-	const double EPS = 1e-6, EPS2 = EPS*EPS;
+	const double EPS = 2.e-6, EPS2 = EPS*EPS;
 	vector<int> g(m.nverts(), -1);
 	const auto comp = [](const vec3 &a, const vec3 &b) {
 		return make_tuple(a.x, a.y, a.z) < make_tuple(b.x, b.y, b.z);
@@ -157,20 +158,13 @@ pair<Mesh, vector<vec2>> transfert_coarse_to_fine(const Mesh &fine, const vector
 			
 				vector<int> subset = gather_all_overlapping_triangles(fine, fine.f(h), fuv, tri);
 
-				bool missing_corner = false;
-				for(const int i : Range(3)) {
-					missing_corner = true;
-					for(const int f : subset) {
-						for(const int e : Range(m.h(f, 0), m.h(f, 3)))
-							if((tri[i] - fuv[e]).norm2() < 1e-10 && c2f[coarse.from(coarse.h(fc, i))] == fine.from(e)) {
-								missing_corner = false;
-								break;
-							}
-						if(!missing_corner) break;
-					}
-					if(missing_corner) break;
-				}
-				if(missing_corner) continue;
+				if(find_if_not(Range(3).begin(), Range(3).end(), [&](const int i) {
+					return find_if(subset.begin(), subset.end(), [&](const int f) {
+						return find_if(m.hs(f).begin(), m.hs(f).end(), [&](const int e) {
+							return c2f[coarse.from(coarse.h(fc, i))] == fine.from(e) && (tri[i] - fuv[e]).norm2() < 1e-10;
+						}) != m.hs(f).end();
+					}) != subset.end();
+				}) != Range(3).end()) continue;
 	
 				for(const int f : subset) {
 					const Triangle local_tri = { fuv[fine.h(f, 0)], fuv[fine.h(f, 1)], fuv[fine.h(f, 2)] };
@@ -195,6 +189,7 @@ pair<Mesh, vector<vec2>> transfert_coarse_to_fine(const Mesh &fine, const vector
 			}
 			if(done_with_fc) break;
 		}
+		if(!done_with_fc) cerr << "[Inprinting]: Failed to inprint coarse facet " << fc << endl; 
 	}
 
 	m.h2v.resize(m.nverts());

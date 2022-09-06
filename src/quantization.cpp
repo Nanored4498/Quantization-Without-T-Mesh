@@ -44,25 +44,17 @@ vector<vec2i> quantize(Mesh &m, const CutGraph &cg, const vector<vec2> &uv, cons
 	const vec2i addV[4] {{1, 0}, {0, 1}, {-1, 0}, {0, -1}};
 	const auto add = [&](int h, int d)->void { quv[h][d&1] += 1 - (d&2); };
 
-	const auto computeW = [&](int h0)->void {
-		for(const int h : {h0, m.next(h0), m.prev(h0)}) {
-			const vec2 diff = coarsest ? vec2(-quv[h]) : duv[h] - quv[h];
-			// Check the update of det is valid
-			for(const int d : Range(4)) {
-				const double dd = diff*addV[d];
-				weight[(4*h+d)<<1] = weight[((4*h+d)<<1)+1] = dd > .5 ? vec3{0., 0., 1. / (.5 + dd)} : vec3{0., (1.5 - dd), 0.};
-				add(h, d);
-				add(m.next(h), d^2);
-				if(getDet(h) <= 0) ++ weight[(4*h+d)<<1].x;
-				add(m.next(h), d);
-				add(m.prev(h), d^2);
-				if(getDet(h) <= 0) ++ weight[((4*h+d)<<1)+1].x;
-				add(m.prev(h), d);
-				add(h, d^2);
-			}
-		}
-		// POSSIBLE IMPROVEMENT: - for non-zero edge
-	};
+	// const auto getEfacet = [&](int f) {
+	// 	const int h1 = m.h(f, 0), h2 = m.h(f, 1);
+	// 	const double detM = duv[h1].x * duv[h2].y - duv[h1].y * duv[h2].x;
+	// 	vec2 Jx = duv[h2].y * (vec2)quv[h1] - duv[h1].y * (vec2)quv[h2];
+	// 	vec2 Jy = duv[h1].x * (vec2)quv[h2] - duv[h2].x * (vec2)quv[h1];
+	// 	if(!coarsest) {
+	// 		Jx.x -= detM;
+	// 		Jy.y -= detM;
+	// 	}
+	// 	return (Jx.norm2() + Jy.norm2()) / detM;
+	// };
 
 	const auto getE = [&]()->double {
 		double E = 0.;
@@ -72,7 +64,35 @@ vector<vec2i> quantize(Mesh &m, const CutGraph &cg, const vector<vec2> &uv, cons
 			const double duv_norm = max(2.e-4, duv[h].x*duv[h].x + duv[h].y*duv[h].y);
 			E += (dx*dx + dy*dy) / duv_norm;
 		}
+		// for(const int f : m.facets()) E += getEfacet(f);
 		return E;
+	};
+
+	const auto computeW = [&](int h0)->void {
+		// const double E0 = getEfacet(m.f(h0));
+		for(const int h : {h0, m.next(h0), m.prev(h0)}) {
+			const vec2 diff = coarsest ? vec2(-quv[h]) : duv[h] - quv[h];
+			// Check the update of det is valid
+			for(const int d : Range(4)) {
+				const double dd = diff*addV[d];
+				weight[(4*h+d)<<1] = weight[((4*h+d)<<1)+1] = dd > .5 ? vec3{0., 0., 1. / (.5 + dd)} : vec3{0., (1.5 - dd), 0.};
+				add(h, d);
+				add(m.next(h), d^2);
+				// double E = getEfacet(m.f(h));
+				// if(E <= E0) weight[(4*h+d)<<1] = {0., 0., E/E0};
+				// else weight[(4*h+d)<<1] = {0., E/E0, 0.};
+				if(getDet(h) <= 0) ++ weight[(4*h+d)<<1].x;
+				add(m.next(h), d);
+				add(m.prev(h), d^2);
+				// E = getEfacet(m.f(h));
+				// if(E <= E0) weight[((4*h+d)<<1)+1] = {0., 0., E/E0};
+				// else weight[((4*h+d)<<1)+1] = {0., E/E0, 0.};
+				if(getDet(h) <= 0) ++ weight[((4*h+d)<<1)+1].x;
+				add(m.prev(h), d);
+				add(h, d^2);
+			}
+		}
+		// POSSIBLE IMPROVEMENT: - for non-zero edge
 	};
 
 	const auto bfs = [&](int ed0)->int {
@@ -208,7 +228,7 @@ vector<vec2i> quantize(Mesh &m, const CutGraph &cg, const vector<vec2> &uv, cons
 						}
 						break;
 					}
-					for(const int h : Range(m.h(f, 0), m.h(f, 3))) {
+					for(const int h : m.hs(f)) {
 						if(has2BeNull[h][d&1] && abs(quv[h][d&1]) < abs((quv[h] + addV[d^2])[d&1])) continue;
 						if((quv[h] + addV[d^2]) == vec2i{0, 0}) continue;
 						const int h2 = m.opp(h);

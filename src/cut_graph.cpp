@@ -22,7 +22,7 @@ CutGraph compute_cut_graph(const Mesh &m, vector<vec2> &uv) {
 		Qtree.push(f_seed);
 		while(!Qtree.empty()) {
 			const int f = Qtree.front(); Qtree.pop();
-			for(const int h : Range(m.h(f, 0), m.h(f, 3))) {
+			for(const int h : m.hs(f)) {
 				const int h2 = m.opp(h);
 				if(h2 == -1) {
 					setZero(h);

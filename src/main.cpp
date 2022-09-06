@@ -53,7 +53,7 @@ int main(int argc, const char* argv[]) {
 	if(scale == -1) {
 		double surface_area = 0.;
 		for(const int f : m.facets()) surface_area += uvArea(m, seamless, f);
-		scale = .5 * sqrt(m.nfacets() / surface_area);
+		scale = .3 * sqrt(m.nfacets() / surface_area);
 		cerr << "AUTOMATIC SCALE: " << scale << endl;
 	}
 	for(vec2 &v : seamless) v *= scale;
@@ -69,9 +69,6 @@ int main(int argc, const char* argv[]) {
 	// Quantization
 	const vector<vec2i> quv0 = quantize(m, cg, seamless, feature, coarse_energy);
 	const vector<vec2> quv(quv0.begin(), quv0.end());
-	writeEdges(m, feature, "test.obj");
-	writeObj("test0.obj", m, seamless);
-	writeObj("test1.obj", m, quv);
 
 	// Inprinting
 	if(inprint) {
