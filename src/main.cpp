@@ -1,28 +1,19 @@
 #include "decimation.h"
 #include "quantization.h"
 #include "inprint.h"
+#include <fstream>
 
 using namespace std;
-
-void writeEdges(const Mesh &m, const vector<bool> &show, const string &fileName) {
-	Mesh out;
-	for(const int h : m.corners()) if(show[h]) {
-		out.h2v.push_back(out.points.size()); out.points.push_back(m.points[m.from(h)]);
-		out.h2v.push_back(out.points.size()); out.points.push_back(m.points[m.to(h)]);
-		out.h2v.push_back(out.points.size()); out.points.push_back(0.25 * (m.points[m.from(h)] + 3. * m.points[m.to(h)]));
-	}
-	vector<vec2> uv(out.ncorners());
-	writeObj(fileName, out, uv);
-}
 
 void help(const char* prog) {
 	cerr << "Usage: " << prog << " [OPTION] seamless_map.obj" << endl;
 	cerr << "OPTION:" << endl;
+	cerr << "\t-c: for coarse quantization" << endl;
+	cerr << "\t-d `matrix file path`: output the matrix in the file given in parameter if `scale` is a numeric value. Otherwhise if `scale` is \"a\", an automatic scale value is computed." << endl;
 	cerr << "\t-h: show this help." << endl;
 	cerr << "\t-i: inprint the quantized map in the original mesh." << endl;
-	cerr << "\t-o: `output.obj`: change the file in which the output will be written. Default is \"out.obj\"." << endl;
+	cerr << "\t-o: `ouput path`: change the file in which the output will be written. Default is \"out.obj\"." << endl;
 	cerr << "\t-s: `scale`: scale the input seamless map by `scale` if `scale` is a numeric value. Otherwhise if `scale` is \"a\", an automatic scale value is computed." << endl;
-	cerr << "\t-c: for coarse quantization" << endl;
 }
 
 int main(int argc, const char* argv[]) {
@@ -36,6 +27,7 @@ int main(int argc, const char* argv[]) {
 	bool inprint = false;
 	bool coarse_energy = false;
 	string out_name = "out.obj";
+	string matrix_name = "";
 	for(int i = 1; i+1 < argc; ++i) {
 		if(string(argv[i]) == "-s") {
 			if(string(argv[i+1]) == "a") scale = -1, ++i;
@@ -46,6 +38,7 @@ int main(int argc, const char* argv[]) {
 		} else if(string(argv[i]) == "-i") inprint = true;
 		else if(string(argv[i]) == "-o") out_name = argv[++i];
 		else if(string(argv[i]) == "-c") coarse_energy = true;
+		else if(string(argv[i]) == "-d") matrix_name = argv[++i];
 	}
 
 	// Read input
@@ -64,7 +57,15 @@ int main(int argc, const char* argv[]) {
 	const vector<vec2> f_uv = seamless;
 
 	// Decimation
-	do { makeDelaunay(m, cg, seamless, feature); } while(collapse(m, cg, seamless, feature));
+	SparseMatrix D;
+	if(!matrix_name.empty()) D.setIdentity(2*m.ncorners());
+	do { makeDelaunay(m, cg, seamless, feature, D); } while(collapse(m, cg, seamless, feature, D));
+	if(!matrix_name.empty()) {
+		ofstream dfile(matrix_name);
+		dfile << D.size() << '\n';
+		for(const SparseMatrix::Row &r : D.rows()) dfile << r << '\n';
+		dfile.close();
+	}
 
 	// Quantization
 	const vector<vec2i> quv0 = quantize(m, cg, seamless, feature, coarse_energy);
