@@ -79,7 +79,7 @@ int main(int argc, const char* argv[]) {
 		cerr << "INPRINTING..." << endl;
 		auto [fineQ, uvQ] = transfert_coarse_to_fine(fine, f_uv, m, seamless, quv);
 		writeObj(out_name, fineQ, uvQ);
-	} else writeObj(out_name, m, quv);
+	} else writeObj(out_name, m, quv, feature);
 
 	return 0;
 }
