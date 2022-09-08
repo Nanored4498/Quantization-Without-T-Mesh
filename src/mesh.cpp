@@ -109,6 +109,6 @@ void writeObj(const std::string filename, const Mesh &m, const vector<vec2> &uv,
 		for(int i : Range(3)) out << m.v(f, i) + 1 << "/" << m.h(f, i) + 1 << " ";
 		out << '\n';
 	}
-	for(const int h : m.corners()) if(feature[h] && m.opp(h) < h) out << "l " << m.from(h)+1 << ' ' << m.to(h)+1 << '\n';
+	if(!feature.empty()) for(const int h : m.corners()) if(feature[h] && m.opp(h) < h) out << "l " << m.from(h)+1 << ' ' << m.to(h)+1 << '\n';
 	out.close();
 }
