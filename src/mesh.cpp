@@ -102,6 +102,7 @@ void writeObj(const std::string filename, const Mesh &m, const vector<vec2> &uv,
 	ofstream out(filename);
 	if(out.fail()) throw runtime_error("Failed to open " + filename);
 	out << setprecision(numeric_limits<double>::max_digits10);
+	out << "mtllib texture.mtl\n";
 	for(const auto& p : m.points) out << "v " << p[0] << ' ' << p[1] << ' ' << p[2] << '\n';
 	for(const auto& p : uv) out << "vt " << p[0] << ' ' << p[1] << '\n';
 	for(const int f : m.facets()) {

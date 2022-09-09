@@ -52,6 +52,14 @@ int main(int argc, const char* argv[]) {
 	}
 	for(vec2 &v : seamless) v *= scale;
 
+	// Check validity of input
+	for(const int f : m.facets())
+		if((seamless[m.h(f, 1)].x - seamless[m.h(f, 0)].x)*(seamless[m.h(f, 2)].y - seamless[m.h(f, 0)].y)
+				- (seamless[m.h(f, 1)].y - seamless[m.h(f, 0)].y)*(seamless[m.h(f, 2)].x - seamless[m.h(f, 0)].x) <= 0.) {
+			cerr << "[ERROR] The input is not valid! Facet " << f << " has negative det." << endl;
+			return 1;
+		}
+
 	// Get cut graph
 	CutGraph cg = compute_cut_graph(m, seamless);
 	const Mesh fine = m;

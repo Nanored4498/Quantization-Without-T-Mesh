@@ -232,7 +232,7 @@ bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature, Sp
 		const double n2 = (uv[m.next(h)] - uv[h]).norm2();
 		if(n2 < 1.5) return n2;
 		// Then to small triangles that can be improved
-		if(nma > minArea[v]) return 2. + minArea[v] * (1. + 1. / nma); // We can improve the min area
+		if(nma > minArea[v]) return 2. + minArea[v] * (1. + minArea[v] / nma); // We can improve the min area
 		// And finally to least bad
 		return 1.e5 + minArea[v] / nma;
 	};
@@ -304,12 +304,11 @@ bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature, Sp
 			}
 			return false;
 		};
-		if(reconnect(oph, onh)) to_kill_v[m.to(nh)] = true;
+		if(reconnect(oph, onh)) to_kill_v[m.from(ph)] = true;
 		if(h2 != -1) {
 			const int ph2 = m.prev(h2), nh2 = m.next(h2);
-			const int onh2 = m.opp(nh2);
-			const int oph2 = m.opp(ph2);
-			if(reconnect(onh2, oph2)) to_kill_v[m.to(m.next(h2))] = true;
+			const int oph2 = m.opp(ph2), onh2 = m.opp(nh2);
+			if(reconnect(onh2, oph2)) to_kill_v[m.from(ph2)] = true;
 		}
 
 		// Make uv[a] = uv[b]
@@ -325,14 +324,15 @@ bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature, Sp
 			m.getV2H()[v2] = oph;
 		}
 		if(m.v2h(m.from(ph)) == ph) {
-			assert(oph != -1);
-			m.getV2H()[m.from(ph)] = m.next(oph);
+			if(oph == -1) m.getV2H()[m.from(ph)] = onh;
+			else m.getV2H()[m.from(ph)] = m.next(oph);
 		}
 		if(h2 != -1) {
 			const int ph2 = m.prev(h2), nh2 = m.next(h2);
+			const int oph2 = m.opp(ph2), onh2 = m.opp(nh2);
 			if(m.v2h(m.from(ph2)) == ph2) {
-				assert(m.opp(nh2) != -1);
-				m.getV2H()[m.from(ph2)] = m.opp(nh2);
+				if(oph2 == -1) m.getV2H()[m.from(ph2)] = onh2;
+				else m.getV2H()[m.from(ph2)] = m.next(oph2);
 			}
 		}
 		to_kill_v[v] = true;
