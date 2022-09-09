@@ -337,7 +337,7 @@ bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature, Sp
 		}
 		to_kill_v[v] = true;
 		to_kill_f[m.f(h)] = true;
-		if(m.f(h2) != -1) to_kill_f[m.f(h2)] = true;
+		if(h2 != -1) to_kill_f[m.f(h2)] = true;
 
 		// Update Q
 		ring.insert(v2);
