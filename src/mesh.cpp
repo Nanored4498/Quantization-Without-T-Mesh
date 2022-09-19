@@ -48,7 +48,10 @@ tuple<Mesh, vector<vec2>, vector<bool>> readObj(const string filename) {
 	unordered_set<pair<int,int>> edges;
 	Mesh m;
 	ifstream in(filename);
-	if(in.fail()) throw runtime_error("Failed to open " + filename);
+	if(in.fail()) {
+		cerr << "Failed to open " << filename << endl;
+		exit(1);
+	}
 	string line;
 	while(!in.eof()) {
 		getline(in, line);
