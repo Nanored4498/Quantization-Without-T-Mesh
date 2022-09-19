@@ -8,7 +8,22 @@
 using namespace std;
 typedef long long ll;
 
-vector<vec2i> quantize(Mesh &m, const CutGraph &cg, const vector<vec2> &uv, const vector<bool> &feature, bool coarsest) {
+void integrate(const Mesh &m, const CutGraph &cg, vector<vec2i> &quv) {
+	vector<bool> seen(m.ncorners(), false);
+	function<void(int, vec2i)> dfs;
+	dfs = [&](int h, vec2i val)->void {
+		seen[h] = true;
+		const vec2i add = quv[h];
+		quv[h] = val;
+		const int nh = m.next(h);
+		if(!seen[nh]) dfs(nh, val + add);
+		const int ph = m.prev_around_vertex(h);
+		if(ph != -1 && !seen[ph]) dfs(ph, val.rotate90(4-cg.jump[h]));
+	};
+	for(const int h : m.corners()) if(!seen[h]) dfs(h, {0, 0});
+}
+
+vector<vec2i> quantize(const Mesh &m, const CutGraph &cg, const vector<vec2> &uv, const vector<bool> &feature, bool coarsest) {
 	vector<vec2i> quv(m.ncorners());
 	mt19937 re;
 	
@@ -16,7 +31,7 @@ vector<vec2i> quantize(Mesh &m, const CutGraph &cg, const vector<vec2> &uv, cons
 	vector<vec2> duv(m.ncorners());
 	for(const int h : m.corners()) duv[h] = uv[m.next(h)] - uv[h];
 	
-	// Has2BeNull and Has2BeNZ
+	// Has2BeNull
 	vector<vec2b> has2BeNull(m.ncorners(), {false, false});
 	for(const int h : m.corners()) if(feature[h])
 		has2BeNull[h][int(abs(duv[h].y) < abs(duv[h].x))] = true;
@@ -56,6 +71,12 @@ vector<vec2i> quantize(Mesh &m, const CutGraph &cg, const vector<vec2> &uv, cons
 	// 	return (Jx.norm2() + Jy.norm2()) / detM;
 	// };
 
+	// const auto getE2 = [&]()->double {
+	// 	double E = 0.;
+	// 	for(const int f : m.facets()) E += getEfacet(f);
+	// 	return E;
+	// };
+
 	const auto getE = [&]()->double {
 		double E = 0.;
 		for(const int h : m.corners()) {
@@ -64,31 +85,24 @@ vector<vec2i> quantize(Mesh &m, const CutGraph &cg, const vector<vec2> &uv, cons
 			const double duv_norm = max(2.e-4, duv[h].x*duv[h].x + duv[h].y*duv[h].y);
 			E += (dx*dx + dy*dy) / duv_norm;
 		}
-		// for(const int f : m.facets()) E += getEfacet(f);
 		return E;
 	};
 
 	const auto computeW = [&](int h0)->void {
 		// const double E0 = getEfacet(m.f(h0));
 		for(const int h : {h0, m.next(h0), m.prev(h0)}) {
-			const vec2 diff = coarsest ? vec2(-quv[h]) : duv[h] - quv[h];
 			// Check the update of det is valid
-			for(const int d : Range(4)) {
+			for(const auto [h2, i] : { vec2i{m.next(h), 0}, vec2i{m.prev(h), 1} }) for(const int d : Range(4)) {
+				const vec2 diff = coarsest ? vec2(quv[h2]) : quv[h2] - duv[h2];
 				const double dd = diff*addV[d];
-				weight[(4*h+d)<<1] = weight[((4*h+d)<<1)+1] = dd > .5 ? vec3{0., 0., 1. / (.5 + dd)} : vec3{0., (1.5 - dd), 0.};
+				weight[((4*h+d)<<1)+i] = dd > .5 ? vec3{0., 0., 1. / (.5 + dd)} : vec3{0., (1.5 - dd), 0.};
 				add(h, d);
-				add(m.next(h), d^2);
+				add(h2, d^2);
 				// double E = getEfacet(m.f(h));
 				// if(E <= E0) weight[(4*h+d)<<1] = {0., 0., E/E0};
 				// else weight[(4*h+d)<<1] = {0., E/E0, 0.};
-				if(getDet(h) <= 0) ++ weight[(4*h+d)<<1].x;
-				add(m.next(h), d);
-				add(m.prev(h), d^2);
-				// E = getEfacet(m.f(h));
-				// if(E <= E0) weight[((4*h+d)<<1)+1] = {0., 0., E/E0};
-				// else weight[((4*h+d)<<1)+1] = {0., E/E0, 0.};
-				if(getDet(h) <= 0) ++ weight[((4*h+d)<<1)+1].x;
-				add(m.prev(h), d);
+				if(getDet(h) <= 0) ++ weight[((4*h+d)<<1)+i].x;
+				add(h2, d);
 				add(h, d^2);
 			}
 		}
@@ -114,8 +128,8 @@ vector<vec2i> quantize(Mesh &m, const CutGraph &cg, const vector<vec2> &uv, cons
 			const int e = ed >> 2, d2 = (ed & 0b11)^0b10;
 			for(const auto [e2, i] : { vec2i{m.next(e), 0}, vec2i{m.prev(e), 1} }) {
 				if(has2BeNull[e2][d2&0b01]) continue;
-				const int ed2 = (e2 << 2) + d2;
 				const vec3 new_dist = dist + weight[(ed<<1)+i];
+				const int ed2 = (e2 << 2) + d2;
 				const int oe2 = m.opp(e2);
 				if(oe2 == -1) {
 					if(!Comp(new_dist, border_dist)) continue; // dist not lower
@@ -172,6 +186,7 @@ vector<vec2i> quantize(Mesh &m, const CutGraph &cg, const vector<vec2> &uv, cons
 
 	const auto applyPath = [&](const vector<int> &path, double &E)->bool {
 		if(path.empty()) return false;
+		// const double oldE2 = getE2();
 		for(const int ed : path) add(ed>>2, ed&3);
 		for(const int ed0 : path) if(getDet(ed0>>2) <= 0) {
 			for(const int ed : path) add(ed>>2, (ed&3)^2);
@@ -179,6 +194,13 @@ vector<vec2i> quantize(Mesh &m, const CutGraph &cg, const vector<vec2> &uv, cons
 		}
 		const double E2 = getE();
 		if(E2 < E) {
+			// const double newE2 = getE2();
+			// if(newE2 >= oldE2) {
+			// 	cerr << "HUM... " << oldE2 << ' ' << newE2 << endl;
+			// 	if(newE2 < 92200.) {
+
+			// 	}
+			// }
 			for(const int ed : path) computeW(ed>>2);
 			E = E2;
 			return true;
@@ -229,7 +251,7 @@ vector<vec2i> quantize(Mesh &m, const CutGraph &cg, const vector<vec2> &uv, cons
 						break;
 					}
 					for(const int h : m.hs(f)) {
-						if(has2BeNull[h][d&1] && abs(quv[h][d&1]) < abs((quv[h] + addV[d^2])[d&1])) continue;
+						if(has2BeNull[h][d&1]) continue;
 						if((quv[h] + addV[d^2]) == vec2i{0, 0}) continue;
 						const int h2 = m.opp(h);
 						const int f2 = h2 == -1 ? m.nfacets() : m.f(h2);
@@ -242,8 +264,8 @@ vector<vec2i> quantize(Mesh &m, const CutGraph &cg, const vector<vec2> &uv, cons
 						if(pred[fd] != -2) quv[m.opp(pred[fd]>>2)] -= addV[d];
 						quv[h] += addV[d];
 						const int det = getDet(h);
-						if(det2 <= 0 && det2 < det) Q.emplace(dist + (1-det2)*100, fd2);
-						else if(det <= 0 && det < det2) Q.emplace(dist-20*(1-det), fd2);
+						if(det2 <= 0 && det2 < det) Q.emplace(dist + (1-det2)*1000, fd2);
+						else if(det <= 0 && det < det2) Q.emplace(dist-100*(1-det), fd2);
 						else Q.emplace(dist+1, fd2);
 					}
 				}
@@ -251,17 +273,28 @@ vector<vec2i> quantize(Mesh &m, const CutGraph &cg, const vector<vec2> &uv, cons
 		}
 		bool ok = true;
 		for(const int f : m.facets()) if(getDet(m.h(f, 0)) <= 0) {
+		// for(const int f : m.facets()) while(getDet(m.h(f, 0)) <= 0) {
+		// 	double E = numeric_limits<double>::max();
+		// 	for(const int h : m.hs(f)) for(const int d : Range(4)) if(!has2BeNull[h][d&1])
+		// 		if(applyPath(find_cycle(h, d), E)) {
+		// 		}
 			ok = false;
 			break;
 		}
+		vector<vec2i> quv2 = quv;
+		integrate(m, cg, quv2);
+		const vector<vec2> uv2(quv2.begin(), quv2.end());
+		writeObj("snap_" + to_string(int(10*scale0)) + ".obj", m, uv2, feature);
 		if(ok) break;
 		scale0 *= sqrt(2.);
-		if(scale0 > 1e5) {
+		if(scale0 > 1e3) {
 			cerr << "Scaled snapping failed!!" << endl;
 			exit(1);
 		}
 	}
-	cerr << "Scale: " << scale0 << endl;
+	cout << "Scale: " << scale0 << endl;
+	cerr << "SCALE: " << scale0 << endl;
+	// exit(0);
 
 	// Check features
 	for(const int h : m.corners()) for(const int d : Range(2)) if(has2BeNull[h][d]) assert(quv[h][d] == 0);
@@ -269,44 +302,28 @@ vector<vec2i> quantize(Mesh &m, const CutGraph &cg, const vector<vec2> &uv, cons
 	// Compute weights and E
 	for(const int f : m.facets()) computeW(m.h(f, 0));
 	double E = getE();
-	cerr << "Energy: " << E << endl;
+	cout << "Energy: " << E << endl;
 
-	int countBetter0 = 0, countBetter = 1;
-	const auto update = [&](int h)->bool {
-		for(const int d : Range(4)) if(!has2BeNull[h][d&1] || abs((quv[h]+addV[d])[d&1]) < abs(quv[h][d&1]))
-			if(applyPath(find_cycle(h, d), E)) {
-				cerr << '\r' << E << "        ";
-				if(((++ countBetter)%10) == 0) cerr << endl;
-				return true;
-			}
-		return false;
-	};
 	// random order for edges
-	vector<int> order(m.ncorners()); iota(order.begin(), order.end(), 0);
-	shuffle(order.begin(), order.end(), re);
+	vector<int> order;
+	order.reserve(8*m.nfacets());
+	for(const int h : m.corners()) for(const int d : Range(4)) if(!has2BeNull[h][d&1]) order.push_back((h<<2)|d);
+	int countBetter0 = -1, countBetter = 0;
 	while(countBetter0 < countBetter) {
 		countBetter0 = countBetter;
 		shuffle(order.begin(), order.end(), re);
-		for(const int h : order) update(h);
+		for(const int hd : order) if(applyPath(find_cycle(hd>>2, hd&0b11), E)) {
+			cout << '\r' << E << "        ";
+			if(((++ countBetter)%20) == 0) cout << '\n';
+			#ifndef NDEBUG
+			cout << flush;
+			#endif
+		}
 	}
-	if(countBetter%10 != 0) cerr << endl;
-
-	// Check features
-	for(const int h : m.corners()) for(const int d : Range(2)) if(has2BeNull[h][d]) assert(quv[h][d] == 0);
+	if(countBetter%20 != 0) cout << endl;
 
 	// integrate quv
-	vector<bool> seen(m.ncorners(), false);
-	function<void(int, vec2i)> dfs;
-	dfs = [&](int h, vec2i val)->void {
-		seen[h] = true;
-		vec2i add = quv[h];
-		quv[h] = val;
-		const int nh = m.next(h);
-		if(!seen[nh]) dfs(nh, val + add);
-		const int ph = m.prev_around_vertex(h);
-		if(ph != -1 && !seen[ph]) dfs(ph, val.rotate90(4-cg.jump[h]));
-	};
-	for(const int h : m.corners()) if(!seen[h]) dfs(h, {0, 0});
+	integrate(m, cg, quv);
 
 	return quv;
 }

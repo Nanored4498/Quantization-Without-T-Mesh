@@ -13,7 +13,7 @@ struct CutGraph {
 		vec2b c(false, false);
 		int dim =  0;
 		for(const int h : m.one_ring(v)) {
-			if(feature[h]) {
+			for(const int h : {h, m.prev(h)}) if(feature[h]) {
 				const vec2 a = uv[m.next(h)] - uv[h];
 				c[dim ^ int(std::abs(a.y) < std::abs(a.x))] = true;
 			}
