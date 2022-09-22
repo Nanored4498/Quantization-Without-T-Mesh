@@ -98,4 +98,5 @@ struct vec3 : vec_base<3, double, vec3> {
 	vec3(double x, double y=0., double z=0.): x(x), y(y), z(z) {}
 	template<typename U, typename W>
 	vec3(const vec_base<3, U, W> &other): vec_base<3, double, vec3>(other) {}
+	inline friend vec3 cross(const vec3 &a, const vec3 &b) { return vec3(a.y*b.z-a.z*b.y, a.z*b.x-a.x*b.z, a.x*b.y-a.y*b.x); }
 };
