@@ -17,18 +17,6 @@ void help(const char* prog) {
 	cerr << "\t-s: `scale`: scale the input seamless map by `scale` if `scale` is a numeric value. Otherwhise if `scale` is \"a\", an automatic scale value is computed." << endl;
 }
 
-inline int UF_find(vector<int> &uf, int i) {
-	return uf[i] < 0 ? i : uf[i] = UF_find(uf, uf[i]);
-}
-
-inline void UF_merge(vector<int> &uf, int i, int j) {
-	i = UF_find(uf, i); j = UF_find(uf, j);
-	if(i == j) return;
-	if(uf[i] > uf[j]) swap(i, j);
-	uf[i] += uf[j];
-	uf[j] = i;
-}
-
 int main(int argc, const char* argv[]) {
 	// Read arguments
 	if(argc < 2) {
@@ -80,15 +68,6 @@ int main(int argc, const char* argv[]) {
 	const Mesh fine = m;
 	const vector<vec2> f_uv = seamless;
 	int num_singularities = 0; for(const int v : m.verts()) num_singularities += cg.isSingularity(v);
-	// int num_feat = 0;
-	// vector<int> uf(m.ncorners(), -1);
-	// for(const int h : m.corners()) {
-	// 	const int oh = m.opp(h);
-	// 	if(oh != -1) UF_merge(uf, h, oh);
-	// }
-	// for(const int v : m.verts()) if(!cg.has2BeInt(seamless, feature, v)) {
-
-	// }
 	cerr << "NUM SINGULARITIES: " << num_singularities << endl;
 
 	// Decimation

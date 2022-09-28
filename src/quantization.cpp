@@ -281,10 +281,10 @@ vector<vec2i> quantize(const Mesh &m, const CutGraph &cg, const vector<vec2> &uv
 			ok = false;
 			break;
 		}
-		vector<vec2i> quv2 = quv;
-		integrate(m, cg, quv2);
-		const vector<vec2> uv2(quv2.begin(), quv2.end());
-		writeObj("snap_" + to_string(int(10*scale0)) + ".obj", m, uv2, feature);
+		// vector<vec2i> quv2 = quv;
+		// integrate(m, cg, quv2);
+		// const vector<vec2> uv2(quv2.begin(), quv2.end());
+		// writeObj("snap_" + to_string(int(10*scale0)) + ".obj", m, uv2, feature);
 		if(ok) break;
 		scale0 *= sqrt(2.);
 		if(scale0 > 1e3) {
@@ -314,13 +314,13 @@ vector<vec2i> quantize(const Mesh &m, const CutGraph &cg, const vector<vec2> &uv
 		shuffle(order.begin(), order.end(), re);
 		for(const int hd : order) if(applyPath(find_cycle(hd>>2, hd&0b11), E)) {
 			cout << '\r' << E << "        ";
-			if(((++ countBetter)%20) == 0) cout << '\n';
+			if(((++ countBetter)%100) == 0) cout << '\n';
 			#ifndef NDEBUG
 			cout << flush;
 			#endif
 		}
 	}
-	if(countBetter%20 != 0) cout << endl;
+	if(countBetter%100 != 0) cout << endl;
 
 	// integrate quv
 	integrate(m, cg, quv);
