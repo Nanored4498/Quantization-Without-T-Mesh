@@ -231,7 +231,7 @@ bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature, Sp
 		}
 		for(const auto &[e, u, j] : old) { uv[e] = u; cg.jump[e] = j; if(const int oe = m.opp(e); oe != -1) cg.jump[oe] = (4-j)%4; }
 		// The new ring can't be empty and new triangles can't be inverted
-		if(nma == std::numeric_limits<double>::max() || (nma < 2e-2 && minArea[v] > nma)) return INF;
+		if(nma == std::numeric_limits<double>::max() || (nma < 1.e-2 && minArea[v] > nma)) return INF;
 		// Highest priotity to small edges
 		const double n2 = (uv[m.next(h)] - uv[h]).norm2();
 		if(n2 < 1.5) return n2;

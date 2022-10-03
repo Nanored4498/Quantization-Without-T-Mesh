@@ -8,6 +8,8 @@
 #include <random>
 #include <queue>
 #include <cassert>
+#include <numeric>
+#include <functional>
 
 using namespace std;
 typedef long long ll;

@@ -56,7 +56,7 @@ vec3 bary_coord(const Triangle &tri, const vec2 &P) {
 	for(const int e : Range(3)) {
 		const vec2 u = tri[(e+1)%3] - P;
 		const vec2 v = tri[(e+2)%3] - P;
-		C[e] = u.x*v.y - u.y*v.x;
+		C[e] = max(1e-10, u.x*v.y - u.y*v.x);
 	}
 	return C /= (C[0]+C[1]+C[2]);
 }
@@ -98,7 +98,7 @@ vector<int> gather_all_overlapping_triangles(const Mesh &m, int f0, vector<vec2>
 	return faces;
 }
 
-void reconnect(Mesh &m) {
+void reconnect(Mesh &m, vector<vec2> &uv) {
 	const double EPS = 2.e-6, EPS2 = EPS*EPS;
 	vector<int> g(m.nverts(), -1);
 	const auto comp = [](const vec3 &a, const vec3 &b) {
@@ -139,6 +139,17 @@ void reconnect(Mesh &m) {
 	}
 	for(const auto [p, v] : ps) m.points[g[v]] = p;
 	m.points.resize(nv);
+	for(int f = 0; f < m.nfacets(); ++f) {
+		if(m.v(f, 0) == m.v(f, 1) || m.v(f, 0) == m.v(f, 2) || m.v(f, 1) == m.v(f, 2)) {
+			for(const int i : Range(3)) {
+				m.h2v[3*f+i] = m.h2v[m.ncorners()-3+i];
+				uv[3*f+i] = uv[m.ncorners()-3+i];
+			}
+			m.h2v.resize(m.h2v.size()-3);
+			uv.resize(uv.size()-3);
+			--f;
+		}
+	}
 }
 
 pair<Mesh, vector<vec2>> transfert_coarse_to_fine(const Mesh &fine, const vector<vec2> &f_uv,
@@ -199,6 +210,6 @@ pair<Mesh, vector<vec2>> transfert_coarse_to_fine(const Mesh &fine, const vector
 
 	m.h2v.resize(m.nverts());
 	iota(m.h2v.begin(), m.h2v.end(), 0);
-	reconnect(m);
+	reconnect(m, uv);
 	return make_pair(move(m), move(uv));
 }
