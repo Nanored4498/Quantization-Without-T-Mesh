@@ -99,7 +99,12 @@ vector<int> gather_all_overlapping_triangles(const Mesh &m, int f0, vector<vec2>
 }
 
 void reconnect(Mesh &m, vector<vec2> &uv) {
-	const double EPS = 2.e-6, EPS2 = EPS*EPS;
+	const double EPS = 4.e-6, EPS2 = EPS*EPS;
+
+	//====================
+	//== MERGE VERTICES ==
+	//====================
+
 	vector<int> g(m.nverts(), -1);
 	const auto comp = [](const vec3 &a, const vec3 &b) {
 		return make_tuple(a.x, a.y, a.z) < make_tuple(b.x, b.y, b.z);
@@ -139,6 +144,11 @@ void reconnect(Mesh &m, vector<vec2> &uv) {
 	}
 	for(const auto [p, v] : ps) m.points[g[v]] = p;
 	m.points.resize(nv);
+
+	//===============================
+	//== REMOVE DEGENERATED FACETS ==
+	//===============================
+
 	for(int f = 0; f < m.nfacets(); ++f) {
 		if(m.v(f, 0) == m.v(f, 1) || m.v(f, 0) == m.v(f, 2) || m.v(f, 1) == m.v(f, 2)) {
 			for(const int i : Range(3)) {
@@ -148,6 +158,60 @@ void reconnect(Mesh &m, vector<vec2> &uv) {
 			m.h2v.resize(m.h2v.size()-3);
 			uv.resize(uv.size()-3);
 			--f;
+		}
+	}
+
+	//=================================
+	//== ADD VERTICES FOR CONNECTION ==
+	//=================================
+
+	vector<int> hs;
+	for(int step = 0; step < 4; ++step) {
+		hs.resize(m.ncorners());
+		iota(hs.begin(), hs.end(), 0);
+		sort(hs.begin(), hs.end(), [&](int h, int h2) { return m.h2v[h] < m.h2v[h2]; });
+		for(int i = 0; i < (int)hs.size();) {
+			const int i0 = i;
+			while(i < (int)hs.size() && m.h2v[hs[i]] == m.h2v[hs[i0]]) ++i;
+			const int i1 = i;
+			for(i = i0; i < i1; ++i) {
+				const int h = hs[i];
+				const int v = m.from(h);
+				const int v2 = m.to(h);
+				bool has_opposite = false;
+				for(int j = i0; j < i1; ++j)
+					has_opposite |= m.from(m.prev(hs[j])) == v2;
+				if(has_opposite) continue;
+				vec3 eh = m.geom(h);
+				const double neh = eh.norm();
+				eh /= neh;
+				for(int j = i0; j < i1; ++j) if(j != i) {
+					const int h2 = m.prev(hs[j]);
+					vec3 eh2 = m.geom(h2);
+					const double neh2 = eh2.norm();
+					eh2 /= neh2;
+					if(eh*eh2 > EPS2 - 1.) continue;
+					if(neh < neh2) {
+						m.points[v2] = .5*(m.points[v2] + m.points[v] - neh*eh2);
+						const double t = neh/neh2;
+						m.h2v.push_back(m.h2v[h2]); uv.push_back(uv[h2]);
+						m.h2v[h2] = v2;
+						uv[h2] = (1.-t)*uv[m.next(h2)] + t*uv[h2];
+						m.h2v.push_back(v2); uv.push_back(uv[h2]);
+						m.h2v.push_back(m.h2v[m.prev(h2)]); uv.push_back(uv[m.prev(h2)]);
+					} else {
+						const int v3 = m.h2v[h2];
+						m.points[v3] = .5*(m.points[v3] + m.points[v] + neh2*eh);
+						const double t = neh2/neh;
+						m.h2v.push_back(v); uv.push_back(uv[h]);
+						m.h2v[h] = v3;
+						uv[h] = (1.-t)*uv[h] + t*uv[m.next(h)];
+						m.h2v.push_back(v3); uv.push_back(uv[h]);
+						m.h2v.push_back(m.h2v[m.prev(h)]); uv.push_back(uv[m.prev(h)]);
+					}
+					break;
+				}
+			}
 		}
 	}
 }
