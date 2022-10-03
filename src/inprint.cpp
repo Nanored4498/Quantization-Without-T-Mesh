@@ -13,38 +13,38 @@ using namespace std;
 
 using Triangle = array<vec2, 3>;
 
-vector<Triangle> clip_triangle_by_half_space(const Triangle &tri, const vec2 &O, const vec2 &n) {
+void clip_triangle_by_half_space(const Triangle &tri, const vec2 &O, const vec2 &n, vector<Triangle> &clipped) {
 	const double EPS = 1e-6;
 	bool in[3];
 	for(const int i : Range(3)) in[i] = ((O - tri[i]) * n > EPS);
 
-	if(!in[0] && !in[1] && !in[2]) return {};
-	if(in[0] && in[1] && in[2])	return {tri};
+	if(!in[0] && !in[1] && !in[2]) return;
+	if(in[0] && in[1] && in[2])	return clipped.push_back(tri);
 
 	const int i = in[0] == in[1] ? 2 : (in[0] == in[2] ? 1 : 0);
 
 	const double dO0 = (O - tri[i]) * n;
-	const double c1 = dO0 / ((tri[(i+1)%3] - tri[i]) * n);
-	const double c2 = dO0 / ((tri[(i+2)%3] - tri[i]) * n);
+	const double c1 = clamp(dO0 / ((tri[(i+1)%3] - tri[i]) * n), 0., 1.);
+	const double c2 = clamp(dO0 / ((tri[(i+2)%3] - tri[i]) * n), 0., 1.);
 	const vec2 P1 = (1. - c1) * tri[i] + c1 * tri[(i+1)%3];
 	const vec2 P2 = (1. - c2) * tri[i] + c2 * tri[(i+2)%3];
 
-	if(in[i]) return { {tri[i],P1,P2 } };
-	else return { {tri[(i+2)%3],P1,tri[(i+1)%3]}, {P1,tri[(i+2)%3],P2} };
+	if(in[i]) return clipped.push_back({tri[i],P1,P2});
+	clipped.push_back({tri[(i+2)%3],P1,tri[(i+1)%3]});
+	clipped.push_back({P1,tri[(i+2)%3],P2});
 }
 
 vector<Triangle> clip_triangle_by_triangle(const Triangle& tri0, const Triangle& tri1) {
-	array<vector<Triangle>, 4> clipped;
-	clipped[0] = { tri0 };
+	vector<Triangle> clipped[2];
+	clipped[1] = { tri0 };
 	for(const int i : Range(3)) {
 		const vec2 P = tri1[i];
 		const vec2 n = (tri1[(i + 1) % 3] - P).rotate90(3);
-		for(const Triangle &tr : clipped[i]) {
-			const vector<Triangle> ctr = clip_triangle_by_half_space(tr, P, n);
-			clipped[i+1].insert(clipped[i+1].end(), ctr.begin(), ctr.end());
-		}
+		swap(clipped[0], clipped[1]);
+		clipped[1].clear();
+		for(const Triangle &tr : clipped[0]) clip_triangle_by_half_space(tr, P, n, clipped[1]);
 	}
-	return clipped[3];
+	return clipped[1];
 }
 
 bool triangle_triangle_intersect(const Triangle& tri0, const Triangle& tri1) {
@@ -56,7 +56,7 @@ vec3 bary_coord(const Triangle &tri, const vec2 &P) {
 	for(const int e : Range(3)) {
 		const vec2 u = tri[(e+1)%3] - P;
 		const vec2 v = tri[(e+2)%3] - P;
-		C[e] = max(1e-10, u.x*v.y - u.y*v.x);
+		C[e] = max(1e-30, u.x*v.y - u.y*v.x);
 	}
 	return C /= (C[0]+C[1]+C[2]);
 }
@@ -89,7 +89,7 @@ vector<int> gather_all_overlapping_triangles(const Mesh &m, int f0, vector<vec2>
 				ref2.rotate90(1);
 			}
 			for(const int e : {opp, m.next(opp), m.prev(opp)}) uv[e].rotate90(best_rot);
-			const vec2 t = uv[h] - uv[m.next(opp)];
+			const vec2 t = .5 * ((uv[h]+uv[m.next(h)]) - (uv[opp]+uv[m.next(opp)]));
 			for(const int e : {opp, m.next(opp), m.prev(opp)}) uv[e] += t;
 			if(triangle_triangle_intersect({ uv[opp], uv[m.next(opp)], uv[m.prev(opp)] }, tri)) add(m.f(opp));
 		}
@@ -229,7 +229,7 @@ pair<Mesh, vector<vec2>> transfert_coarse_to_fine(const Mesh &fine, const vector
 	for(const int fc : coarse.facets()) {
 		const Triangle tri = { c_uv[coarse.h(fc, 0)], c_uv[coarse.h(fc, 1)], c_uv[coarse.h(fc, 2)] };
 		bool done_with_fc = false;
-		for(const int h : fine.one_ring(c2f[coarse.from(coarse.h(fc, 0))])) {
+		for(const int h : fine.one_ring(c2f[coarse.v(fc, 0)])) {
 			for([[maybe_unused]] const int rot : Range(4)) {
 				// apply rot and translation
 				for(const int e : {h, fine.next(h), fine.prev(h)}) fuv[e].rotate90(1); 
@@ -241,7 +241,7 @@ pair<Mesh, vector<vec2>> transfert_coarse_to_fine(const Mesh &fine, const vector
 				if(find_if_not(Range(3).begin(), Range(3).end(), [&](const int i) {
 					return find_if(subset.begin(), subset.end(), [&](const int f) {
 						return find_if(m.hs(f).begin(), m.hs(f).end(), [&](const int e) {
-							return c2f[coarse.from(coarse.h(fc, i))] == fine.from(e) && (tri[i] - fuv[e]).norm2() < 1e-10;
+							return c2f[coarse.v(fc, i)] == fine.from(e) && (tri[i] - fuv[e]).norm2() < 1e-10;
 						}) != m.hs(f).end();
 					}) != subset.end();
 				}) != Range(3).end()) continue;
