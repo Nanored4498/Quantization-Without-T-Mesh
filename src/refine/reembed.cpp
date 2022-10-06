@@ -1,0 +1,204 @@
+// Copyright (C) 2022, Coudert--Osmont Yoann
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// See <https://www.gnu.org/licenses/>
+
+#include "refine/reembed.h"
+
+#include "cgls.h"
+
+using namespace std;
+
+//======================
+//== Reduction Matrix ==
+//======================
+
+struct ReductionMatrix {
+	using Row = SparseVector<double>;
+	inline static const int ONE = -1;
+
+	ReductionMatrix() = default;
+	ReductionMatrix(int n): _rows(n), refSize(n, 1) { for(const int i : Range(n)) _rows[i].emplace_back(i, 1.); }
+
+	inline void addNewVar(int n) {
+		_rows.resize(size()+n);
+		refSize.resize(size(), 1);
+		for(const int i : Range(n)) _rows[size()-1-i].emplace_back(size()-1-i, 1.);
+	}
+	inline void simplify(int v) { if(!isVar(v)) sub(_rows[v], refSize[v]); }
+	void addEquality(Row &e);
+	inline void addEquality(Row &&e) { addEquality(e); }
+	inline bool isFixed(Row &e) { sub(e); return e.empty() || (e.size() == 1 && e[0].first == ONE); }
+	inline bool isVar(int v) { return v == ONE || (_rows[v].size() == 1 && _rows[v][0].first == v); } 
+
+	inline std::size_t size() const { return _rows.size(); }
+	inline const Row& getRow(int i) const { return _rows[i]; }
+private:
+	vector<Row> _rows;
+	vector<uint32_t> refSize;
+
+	void sub(Row &e, uint32_t ref=0);
+};
+
+//==========================
+//== Re-embeding function ==
+//==========================
+
+std::vector<vec2> reembed(const Mesh &m, const vector<vec2> &uv, const CutGraph &cg, const vector<bool> &feature,
+							const Mesh &qm, const vector<vec2> &quv, const CutGraph &qcg, const vector<bool> &qfeature,
+							const SparseMatrix &D) {
+	// Create system
+	ReductionMatrix M(2 * m.ncorners());
+
+	// Add feature equalities and zero jumps across non cutgraph edges
+	for(const int h : m.corners()) {
+		int opp = m.opp(h);
+		if(feature[h] && opp < h) {
+			const vec2 a = uv[m.next(h)] - uv[h];
+			const int d = abs(a.y) < abs(a.x);
+			M.addEquality(M.getRow(2*h+d) - M.getRow(2*m.next(h)+d));
+		}
+		if(opp == -1 || cg.isCut[h]) continue;
+		opp = m.next(opp);
+		for(const int d : {0,1}) M.addEquality(M.getRow(2*h+d) - M.getRow(2*opp+d));
+	}
+
+	// Add cut graph jumps
+	for(const int v : Range(M.size())) M.simplify(v);
+	for(const int h : m.corners()) {
+		M.simplify(2*h);
+		M.simplify(2*h+1);
+		if(!cg.isCut[h]) continue;
+		const int opp = m.opp(h);
+		if(opp < h) continue;
+		const int nh = m.next(h);
+		const int nopp = m.next(opp);
+		vec2T<ReductionMatrix::Row> oppVec(
+			M.getRow(2*nopp) - M.getRow(2*opp),
+			M.getRow(2*nopp+1) - M.getRow(2*opp+1)
+		);
+		oppVec.rotate90(cg.jump[h]);
+		M.addEquality(M.getRow(2*nh  ) - M.getRow(2*h  ) + oppVec.x);
+		M.addEquality(M.getRow(2*nh+1) - M.getRow(2*h+1) + oppVec.y);
+	}
+
+	// Construct DM
+	vector<ReductionMatrix::Row> DM(D.size());
+	for(const int d : {0,1}) for(const int h : qm.corners()) {
+		DM[2*h+d].emplace_back(ReductionMatrix::ONE, -quv[h][d]);
+		for(const auto &[j, a] : D.getRow(2*h+d)) DM[2*h+d] += a * M.getRow(j);
+	}
+	
+	// Relax non-integer variables
+	int nNewVar = 0;
+	for(const int v : qm.verts()) {
+		const vec2b h2bi = qcg.getHas2BeInt(quv, qfeature, v);
+		for(const int d0 : {0, 1}) if(!h2bi[d0]) {
+			int d = d0;
+			for(const int h : m.one_ring(v)) {
+				DM[2*h + (d&1)].emplace_back(M.size() + nNewVar, (d&2) ? -1. : 1.);
+				d = (d + 4 - qcg.jump[qm.prev(h)])&3;
+			}
+			++ nNewVar;
+		}
+	}
+	M.addNewVar(nNewVar);
+
+	// Add Quantization constraints
+	for(const int d : {0,1}) for(const int h : qm.corners())
+		M.addEquality(DM[2*qm.next(h)+d] - DM[2*h+d]);
+	
+	// Fix singularities
+	for(const int v : qm.verts()) {
+		const vec2b h2bi = qcg.getHas2BeInt(quv, qfeature, v);
+		for(const int d : {0,1}) if(h2bi[d] && !M.isFixed(DM[2*qm.v2h(v)+d]))
+			M.addEquality(DM[2*qm.v2h(v)+d]);
+	}
+	for(const int v : Range(M.size())) M.simplify(v);
+
+	// Solve Least Square System
+	int nvar = 0;
+	vector<int> map_var(M.size());
+	for(int v : Range(M.size())) if(M.isVar(v)) map_var[v] = nvar++;
+	CGLS cgls(nvar, 1e-8, true);
+	for(const int h : m.corners()) for(const int d : {0, 1}) {
+		const int nh = m.next(h);
+		double rhs = (uv[nh] - uv[h])[d];
+		const ReductionMatrix::Row e = M.getRow(2*nh+d) - M.getRow(2*h+d);
+		for(const auto &[i, a] : e)
+			if(i == ReductionMatrix::ONE) rhs -= a;
+			else cgls.addCoeff(map_var[i], a);
+		cgls.setRHS(rhs);
+		cgls.addRow();
+	}
+	vector<double> x;
+	cgls.solve(x);
+
+	// Translate to uv
+	vector<vec2> U(m.ncorners());
+	for(const int h : m.corners()) for(const int d : {0, 1}) {
+		double u = 0.;
+		for(const auto &[i, a] : M.getRow(2*h+d))
+			if(i == ReductionMatrix::ONE) u += a;
+			else u += a*x[map_var[i]];
+		U[h][d] = u;
+	}
+
+	return U;
+}
+
+//=====================================
+//== Reduction Matrix Implementation ==
+//=====================================
+
+void ReductionMatrix::sub(Row &e, uint32_t ref) {
+	Row new_e;
+	for(const auto &[i, a] : e) {
+		if(isVar(i)) new_e.emplace_back(i, a);
+		else {
+			sub(_rows[i], refSize[i]);
+			refSize[i] -= ref;
+			transform(_rows[i].begin(), _rows[i].end(), back_inserter(new_e), [&](const Row::value_type &c) {
+				return Row::value_type{c.first, a*c.second};
+			});
+		}
+	}
+	sort(new_e.begin(), new_e.end());
+	int s = 0, i = 0;
+	while(i < (int) new_e.size()) {
+		new_e[s] = new_e[i++];
+		while(i < (int) new_e.size() && new_e[i].first == new_e[s].first) {
+			new_e[s].second += new_e[i++].second;
+			if(new_e[s].first != ONE) refSize[new_e[s].first] -= ref;
+		}
+		if(!Row::isNull(new_e[s].second)) ++ s;
+		else if(new_e[s].first != ONE) refSize[new_e[s].first] -= ref;
+	}
+	new_e.resize(s);
+	e = std::move(new_e);
+}
+
+struct ImpossibleEquality : std::exception {
+	ImpossibleEquality(double v) { sprintf(msg, "You tried to set an expression to zero while its value is already set to %f", v); }
+	const char* what() const noexcept override { return msg; }
+private:
+	char msg[100];
+};
+
+void ReductionMatrix::addEquality(Row &e) {
+	sub(e);
+	if(e.empty()) return;
+	if(e.size() == 1 && e[0].first == ONE) throw ImpossibleEquality(e[0].second);
+	int v = e[0].first == ONE;
+	for(int w = v+1; w < (int) e.size(); ++w)
+		if(refSize[e[w].first] < refSize[e[v].first])
+			v = w;
+	const int ind = e[v].first;
+	const double mul = - 1. / e[v].second;
+	for(int w = v+1; w < (int) e.size(); ++w) e[w-1] = e[w];
+	e.pop_back();
+	for(auto &[i, a] : e) {
+		a *= mul;
+		if(i != ONE) refSize[i] += refSize[ind];
+	}
+	_rows[ind] = move(e);
+}

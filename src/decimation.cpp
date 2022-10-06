@@ -12,56 +12,6 @@
 
 using namespace std;
 
-//=======================
-// SPARSE MATRIX ALGEBRA
-//=======================
-
-SparseMatrix::Row& SparseMatrix::Row::operator+=(const Row &r) {
-	SparseMatrix::Row s; s.reserve(size() + r.size());
-	auto i = cbegin(), j = r.begin();
-	while(i != cend() && j != r.end()) {
-		if(i->first < j->first) s.push_back(*(i++));
-		else if(i->first > j->first) s.push_back(*(j++));
-		else {
-			const int v = i->second + j->second;
-			if(v) s.emplace_back(i->first, v);
-			++i; ++j;
-		}
-	}
-	s.insert(s.end(), i, cend());
-	*this = move(s);
-	this->insert(end(), j, r.end());
-	return *this;
-}
-
-SparseMatrix::Row& SparseMatrix::Row::operator-=(const SparseMatrix::Row &r) {
-	Row s; s.reserve(size() + r.size());
-	auto i = cbegin(), j = r.begin();
-	while(i != cend() && j != r.end()) {
-		if(i->first < j->first) s.push_back(*(i++));
-		else if(i->first > j->first) s.emplace_back(move(neg(*(j++))));
-		else {
-			const int v = i->second - j->second;
-			if(v) s.emplace_back(i->first, v);
-			++i; ++j;
-		}
-	}
-	s.insert(s.end(), i, cend());
-	*this = move(s);
-	std::transform(j, r.end(), std::back_inserter(*this), neg);
-	return *this;
-}
-
-SparseMatrix::Row SparseMatrix::Row::operator-() const {
-	SparseMatrix::Row r(size());
-	std::transform(begin(), end(), r.begin(), neg);
-	return r;
-}
-
-//=======================
-// DECIMAMTION STEPS
-//=======================
-
 void makeDelaunay(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature, SparseMatrix &D) {
 	// Create a queue containing all haf-edges
 	vector<int> Q(m.ncorners()); iota(Q.begin(), Q.end(), 0);
@@ -129,8 +79,8 @@ void makeDelaunay(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature
 		const vec2 aUV = uv[h];  const auto aMat = getVec2Row(h);
 		const vec2 bUV = uv[nh]; const auto bMat = getVec2Row(nh);
 		const vec2 cUV = uv[ph]; const auto cMat = getVec2Row(ph);
-		const vec2 dUV = (uv[ph2] -= uv[h2]).rotate90(j) += bUV;
-		const auto dMat = (getVec2Row(ph2) -= getVec2Row(h2)).rotate90(j) += bMat;
+		const vec2 dUV = (uv[ph2] - uv[h2]).rotate90(j) + bUV;
+		const auto dMat = (getVec2Row(ph2) - getVec2Row(h2)).rotate90(j) + bMat;
 
 		// Flip and update uvs and jumps
 		#define FLIP_UPDATE(_h_, _v_) m.h2v[_h_] = _v_; uv[_h_] = _v_##UV; if(!D.empty()) { D.getRow(2*_h_) = _v_##Mat.x; D.getRow(2*_h_+1) = _v_##Mat.y; }

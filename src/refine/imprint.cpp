@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // See <https://www.gnu.org/licenses/>
 
-#include "mesh.h"
+#include "refine/imprint.h"
 
 #include <array>
 #include <numeric>
