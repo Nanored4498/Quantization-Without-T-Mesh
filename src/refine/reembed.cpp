@@ -94,7 +94,7 @@ std::vector<vec2> reembed(const Mesh &m, const vector<vec2> &uv, const CutGraph 
 		const vec2b h2bi = qcg.getHas2BeInt(quv, qfeature, v);
 		for(const int d0 : {0, 1}) if(!h2bi[d0]) {
 			int d = d0;
-			for(const int h : m.one_ring(v)) {
+			for(const int h : qm.one_ring(v)) {
 				DM[2*h + (d&1)].emplace_back(M.size() + nNewVar, (d&2) ? -1. : 1.);
 				d = (d + 4 - qcg.jump[qm.prev(h)])&3;
 			}
@@ -115,6 +115,14 @@ std::vector<vec2> reembed(const Mesh &m, const vector<vec2> &uv, const CutGraph 
 	}
 	for(const int v : Range(M.size())) M.simplify(v);
 
+	// Rescale objective param
+	vector<vec2> U = uv;
+	double area0 = 0., areaQ = 0.;
+	for(const int f : m.facets()) area0 += uvArea(m, uv, f);
+	for(const int f : qm.facets()) areaQ += uvArea(qm, quv, f);
+	const double scale_ratio = sqrt(areaQ / area0);
+	for(vec2 &v : U) v *= scale_ratio;
+	
 	// Solve Least Square System
 	int nvar = 0;
 	vector<int> map_var(M.size());
@@ -122,7 +130,7 @@ std::vector<vec2> reembed(const Mesh &m, const vector<vec2> &uv, const CutGraph 
 	CGLS cgls(nvar, 1e-8, true);
 	for(const int h : m.corners()) for(const int d : {0, 1}) {
 		const int nh = m.next(h);
-		double rhs = (uv[nh] - uv[h])[d];
+		double rhs = (U[nh] - U[h])[d];
 		const ReductionMatrix::Row e = M.getRow(2*nh+d) - M.getRow(2*h+d);
 		for(const auto &[i, a] : e)
 			if(i == ReductionMatrix::ONE) rhs -= a;
@@ -134,7 +142,6 @@ std::vector<vec2> reembed(const Mesh &m, const vector<vec2> &uv, const CutGraph 
 	cgls.solve(x);
 
 	// Translate to uv
-	vector<vec2> U(m.ncorners());
 	for(const int h : m.corners()) for(const int d : {0, 1}) {
 		double u = 0.;
 		for(const auto &[i, a] : M.getRow(2*h+d))
