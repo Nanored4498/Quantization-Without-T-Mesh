@@ -106,12 +106,12 @@ int main(int argc, const char* argv[]) {
 		break;
 	case IMPRINT: {
 		cerr << "IMPRINTING..." << endl;
-		auto [fineQ, uvQ] = transfert_coarse_to_fine(fine, f_uv, m, seamless, quv);
+		const auto [fineQ, uvQ] = transfert_coarse_to_fine(fine, f_uv, m, seamless, quv);
 		writeObj(out_name, fineQ, uvQ);
 		break;
 	} case REEMBED: {
 		cerr << "RE-EMBEDING..." << endl;
-		vector<vec2> U = reembed(fine, f_uv, f_cg, f_feature, m, quv, cg, feature, D);
+		const vector<vec2> U = reembed(fine, f_uv, f_cg, f_feature, m, quv, cg, feature, D);
 		writeObj(out_name, fine, U, f_feature);
 		break;
 	}

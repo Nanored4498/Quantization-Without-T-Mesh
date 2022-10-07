@@ -62,33 +62,38 @@ void CGLS::solve(vector<double> &x0) {
 		eps2 += b[i]*b[i];
 	}
 	eps2 *= eps*eps;
-	for(int i = 0; i < n; ++i) for(auto &[j, a] : A[i]) a *= P[i]*P[j];
+	for(int i = 0; i < n; ++i) {
+		sort(A[i].begin(), A[i].end());
+		for(int k = A[i].size(); k--;) {
+			const auto &[j, a] = A[i][k];
+			if(j < i) break;
+			A[j].emplace_back(i, a);
+		}
+		nnz += (4 - (A[i].size()&3))&3;
+	}
 
-	double *Mcoeff = new double[nnz];
-	typedef const double* in_ptr;
-	in_ptr *Min = new in_ptr[nnz];
+	double *Mcoeff = new(std::align_val_t{32}) double[nnz];
+	int *Min = new(std::align_val_t{16}) int[nnz];
 	int *off = new int[n+1];
 	double *x = ((uintptr_t)x0.data()%32) || ((int) x0.capacity() < n2) ? new(std::align_val_t{32}) double[n2] : x0.data();
 	double *r = new(std::align_val_t{32}) double[n2];
 	double *d = new(std::align_val_t{32}) double[n2];
 	double *h = new(std::align_val_t{32}) double[n2];
 	if(x != x0.data()) memcpy(x, x0.data(), n*sizeof(double));
-	memcpy(d, x, n*sizeof(double));
 	for(int i = n; i < n2; ++i) r[i] = h[i] = 0.;
 
-	nnz = 0;
 	off[0] = 0;
+	nnz = 0;
 	for(int i = 0; i < n; ++i) {
-		sort(A[i].begin(), A[i].end());
+		const double Pi = P[i];
 		for(const auto &[j, a] : A[i]) {
-			Mcoeff[nnz] = a;
-			Min[nnz] = &d[j];
+			Mcoeff[nnz] = a*Pi*P[j];
+			Min[nnz] = j;
 			++nnz;
 		}
-		for(int k = A[i].size(); k--;) {
-			const auto &[j, a] = A[i][k];
-			if(j < i) break;
-			A[j].emplace_back(i, a);
+		for(; nnz&3; ++nnz) {
+			Mcoeff[nnz] = 0.;
+			Min[nnz] = Min[nnz-1];
 		}
 		off[i+1] = nnz;
 	}
@@ -133,17 +138,16 @@ void CGLS::solve(vector<double> &x0) {
 
 		initReduct();
 		for(int i = R0, j = off[i]; i < R1; ++i) {
-			double tmp = d[i] - b[i];
-			for(; j < off[i+1]; ++j)
-				tmp = fma(Mcoeff[j], *Min[j], tmp);
-			r[i] = tmp;
-			local_sum += r[i]*r[i];
+			v4d tmp(x[i] - b[i], 0., 0., 0.);
+			for(; j < off[i+1]; j += 4)
+				tmp = fma(v4d(&Mcoeff[j], true), v4d(x, v4i(&Min[j], true)), tmp);
+			const double stmp = tmp.sum();
+			r[i] = d[i] = stmp;
+			local_sum += stmp*stmp;
 		}
 		reduct(curr_err);
-
 		synchro(local_step);
 		if(curr_err < eps2) goto xTimesP;
-		for(int i = B0; i < B1; ++i) d[i] = r[i];
 
 		while(k < n) {
 			synchrof(local_step, [&]() {
@@ -154,14 +158,15 @@ void CGLS::solve(vector<double> &x0) {
 
 			initReduct();
 			for(int i = R0, j = off[i]; i < R1; ++i) {
-				double tmp = d[i];
-				for(; j < off[i+1]; ++j)
-					tmp = fma(Mcoeff[j], *Min[j], tmp);
-				h[i] = tmp;
-				local_sum += d[i]*h[i];
+				const double di = d[i];
+				v4d tmp(di, 0., 0., 0.);
+				for(; j < off[i+1]; j += 4)
+					tmp = fma(v4d(&Mcoeff[j], true), v4d(d, v4i(&Min[j], true)), tmp);
+				const double stmp = tmp.sum();
+				h[i] = stmp;
+				local_sum += di*stmp;
 			}
 			reduct(alpha);
-
 			synchrof(local_step, [&]() {
 				alpha = curr_err / alpha;
 				beta = 1. / curr_err;

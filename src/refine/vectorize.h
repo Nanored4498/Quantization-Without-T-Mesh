@@ -20,6 +20,15 @@
 struct v2d;
 struct v4d;
 
+struct v4i {
+friend v4d;
+protected:
+	__m128i xmm;
+public:
+	v4i(const int *x, const bool aligned=false):
+		xmm(aligned ? _mm_load_si128((const __m128i*)x) : _mm_loadu_si128((const __m128i_u*)x)) {}
+};
+
 struct v2l {
 friend v2d;
 protected:
@@ -40,14 +49,12 @@ public:
 	v2d(const double *x, const bool aligned=false): xmm(aligned ? _mm_load_pd(x) : _mm_loadu_pd(x)) {}
 	#ifdef __AVX2__
 	v2d(const double* array, const v2l &indices): xmm(_mm_i64gather_pd(array, indices.xmm, 8)) {}
-	v2d(const double* const * array): xmm(_mm_i64gather_pd(nullptr, v2l((const int64_t*)array).xmm, 1)) {}
 	#else
 	v2d(const double* array, const v2l &indices) {
 		int64_t inds[2];
 		_mm_store_si128((__m128i*)inds, indices.xmm);
 		xmm = _mm_setr_pd(array[inds[0]], array[inds[1]]);
 	}
-	v2d(const double* const * array): xmm(_mm_setr_pd(*array[0], *array[1])) {}
 	#endif
 
 	inline void store(double *x, const bool aligned=false) const { if(aligned) _mm_store_pd(x, xmm); else _mm_storeu_pd(x, xmm); }
@@ -92,15 +99,19 @@ public:
 	v4d(double y0, double y1, double y2, double y3): ymm(_mm256_setr_pd(y0, y1, y2, y3)) {}
 	v4d(const double *y, const bool aligned=false): ymm(aligned ? _mm256_load_pd(y) : _mm256_loadu_pd(y)) {}
 	#ifdef __AVX2__
+	v4d(const double* array, const v4i &indices): ymm(_mm256_i32gather_pd(array, indices.xmm, 8)) {}
 	v4d(const double* array, const v4l &indices): ymm(_mm256_i64gather_pd(array, indices.ymm, 8)) {}
-	v4d(const double* const * array): ymm(_mm256_i64gather_pd(nullptr, v4l((const int64_t*)array).ymm, 1)) {}
 	#else
+	v4d(const double* array, const v4i &indices) {
+		int32_t inds[4];
+		_mm_store_si128((__m128i*)inds, indices.xmm);
+		ymm = _mm128_setr_pd(array[inds[0]], array[inds[1]], array[inds[2]], array[inds[3]]);
+	}
 	v4d(const double* array, const v4l &indices) {
 		int64_t inds[4];
 		_mm256_store_si256((__m256i*)inds, indices.ymm);
 		ymm = _mm256_setr_pd(array[inds[0]], array[inds[1]], array[inds[2]], array[inds[3]]);
 	}
-	v4d(const double* const * array): ymm(_mm256_setr_pd(*array[0], *array[1], *array[2], *array[3])) {}
 	#endif
 
 	inline void store(double *y, const bool aligned=false) const { if(aligned) _mm256_store_pd(y, ymm); else _mm256_storeu_pd(y, ymm); }
@@ -156,6 +167,12 @@ public:
 	v4d(const double *y, const bool aligned=false):
 		xmm0(aligned ? _mm_load_pd(y) : _mm_loadu_pd(y)),
 		xmm1(aligned ? _mm_load_pd(y+2) : _mm_loadu_pd(y+2)) {}
+	v4d(const double* array, const v4i &indices) {
+		int32_t inds[4];
+		_mm_store_si128((__m128i*)inds, indices.xmm0);
+		xmm0 = _mm_setr_pd(array[inds[0]], array[inds[1]]);
+		xmm1 = _mm_setr_pd(array[inds[2]], array[inds[3]]);
+	}
 	v4d(const double* array, const v4l &indices) {
 		int64_t inds[4];
 		_mm_store_si128((__m128i*)inds, indices.xmm0);
@@ -163,9 +180,6 @@ public:
 		xmm0 = _mm_setr_pd(array[inds[0]], array[inds[1]]);
 		xmm1 = _mm_setr_pd(array[inds[2]], array[inds[3]]);
 	}
-	v4d(const double* const * array):
-		xmm0(_mm_setr_pd(*array[0], *array[1])),
-		xmm1(_mm_setr_pd(*array[2], *array[3])) {}
 
 	inline void store(double *y, const bool aligned=false) const {
 		if(aligned) { _mm_store_pd(y, xmm0); _mm_store_pd(y+2, xmm1); }
