@@ -169,7 +169,7 @@ public:
 		xmm1(aligned ? _mm_load_pd(y+2) : _mm_loadu_pd(y+2)) {}
 	v4d(const double* array, const v4i &indices) {
 		int32_t inds[4];
-		_mm_store_si128((__m128i*)inds, indices.xmm0);
+		_mm_store_si128((__m128i*)inds, indices.xmm);
 		xmm0 = _mm_setr_pd(array[inds[0]], array[inds[1]]);
 		xmm1 = _mm_setr_pd(array[inds[2]], array[inds[3]]);
 	}
