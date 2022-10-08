@@ -8,6 +8,7 @@
 #error SSE2 support is required
 #endif
 
+#include <new>
 #include <cstdint>
 #if defined(_MSC_VER)
 #include <intrin.h>
@@ -25,6 +26,7 @@ friend v4d;
 protected:
 	__m128i xmm;
 public:
+	inline static constexpr std::align_val_t ALI{16};
 	v4i(const int *x, const bool aligned=false):
 		xmm(aligned ? _mm_load_si128((const __m128i*)x) : _mm_loadu_si128((const __m128i_u*)x)) {}
 };
@@ -34,6 +36,7 @@ friend v2d;
 protected:
 	__m128i xmm;
 public:
+	inline static constexpr std::align_val_t ALI{16};
 	v2l(const int64_t *x, const bool aligned=false):
 		xmm(aligned ? _mm_load_si128((const __m128i*)x) : _mm_loadu_si128((const __m128i_u*)x)) {}
 };
@@ -44,6 +47,7 @@ protected:
 	__m128d xmm;
 	v2d(const __m128d &x): xmm(x) {}
 public:
+	inline static constexpr std::align_val_t ALI{16};
 	v2d(double x): xmm(_mm_set1_pd(x)) {}
 	v2d(double x0, double x1): xmm(_mm_setr_pd(x0, x1)) {}
 	v2d(const double *x, const bool aligned=false): xmm(aligned ? _mm_load_pd(x) : _mm_loadu_pd(x)) {}
@@ -59,7 +63,13 @@ public:
 
 	inline void store(double *x, const bool aligned=false) const { if(aligned) _mm_store_pd(x, xmm); else _mm_storeu_pd(x, xmm); }
 
-	inline double sum() const { return _mm_cvtsd_f64(_mm_add_pd(xmm, _mm_unpackhi_pd(xmm, xmm))); }
+	inline double sum() const {
+	#if defined(__AVX__) || TRUE
+		return _mm_cvtsd_f64(_mm_add_pd(xmm, _mm_unpackhi_pd(xmm, xmm)));
+	#else // In SEE Shuffle has an additional port at the cost of one more instruction byte
+		return _mm_cvtsd_f64(_mm_add_pd(xmm, _mm_shuffle_pd(xmm, xmm, 0b01)));
+	#endif
+	}
 
 	inline v2d operator+(const v2d &v) const { return { _mm_add_pd(xmm, v.xmm) }; }
 	inline v2d& operator+=(const v2d &v) { return *this = *this + v; }
@@ -86,6 +96,7 @@ friend v4d;
 protected:
 	__m256i ymm;
 public:
+	inline static constexpr std::align_val_t ALI{32};
 	v4l(const int64_t *y, const bool aligned=false):
 		ymm(aligned ? _mm256_load_si256((const __m256i*)y) : _mm256_loadu_si256((const __m256i_u*)y)) {}
 };
@@ -95,6 +106,7 @@ protected:
 	__m256d ymm;
 	v4d(const __m256d &y): ymm(y) {}
 public:
+	inline static constexpr std::align_val_t ALI{32};
 	v4d(double y): ymm(_mm256_set1_pd(y)) {}
 	v4d(double y0, double y1, double y2, double y3): ymm(_mm256_setr_pd(y0, y1, y2, y3)) {}
 	v4d(const double *y, const bool aligned=false): ymm(aligned ? _mm256_load_pd(y) : _mm256_loadu_pd(y)) {}
@@ -148,6 +160,7 @@ friend v4d;
 protected:
 	__m128i xmm0, xmm1;
 public:
+	inline static constexpr std::align_val_t ALI{16};
 	v4l(const int64_t *y, const bool aligned=false):
 		xmm0(aligned ? _mm_load_si128((const __m128i*)y) : _mm_loadu_si128((const __m128i_u*)y)),
 		xmm1(aligned ? _mm_load_si128((const __m128i*)(y+2)) : _mm_loadu_si128((const __m128i_u*)(y+2))) {}
@@ -158,6 +171,7 @@ protected:
 	__m128d xmm0, xmm1;
 	v4d(const v2d x0, const v2d x1): xmm0(x0.xmm), xmm1(x1.xmm) {}
 public:
+	inline static constexpr std::align_val_t ALI{16};
 	v4d(double y):
 		xmm0(_mm_set1_pd(y)),
 		xmm1(_mm_set1_pd(y)) {}

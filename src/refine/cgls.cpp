@@ -72,13 +72,13 @@ void CGLS::solve(vector<double> &x0) {
 		nnz += (4 - (A[i].size()&3))&3;
 	}
 
-	double *Mcoeff = new(std::align_val_t{32}) double[nnz];
-	int *Min = new(std::align_val_t{16}) int[nnz];
+	double *Mcoeff = new(v4d::ALI) double[nnz];
+	int *Min = new(v4i::ALI) int[nnz];
 	int *off = new int[n+1];
-	double *x = ((uintptr_t)x0.data()%32) || ((int) x0.capacity() < n2) ? new(std::align_val_t{32}) double[n2] : x0.data();
-	double *r = new(std::align_val_t{32}) double[n2];
-	double *d = new(std::align_val_t{32}) double[n2];
-	double *h = new(std::align_val_t{32}) double[n2];
+	double *x = ((uintptr_t)x0.data()%32) || ((int) x0.capacity() < n2) ? new(v4d::ALI) double[n2] : x0.data();
+	double *r = new(v4d::ALI) double[n2];
+	double *d = new(v4d::ALI) double[n2];
+	double *h = new(v4d::ALI) double[n2];
 	if(x != x0.data()) memcpy(x, x0.data(), n*sizeof(double));
 	for(int i = n; i < n2; ++i) r[i] = h[i] = 0.;
 
