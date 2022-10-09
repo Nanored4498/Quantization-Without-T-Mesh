@@ -128,15 +128,21 @@ std::vector<vec2> reembed(const Mesh &m, const vector<vec2> &uv, const CutGraph 
 	vector<int> map_var(M.size());
 	for(int v : Range(M.size())) if(M.isVar(v)) map_var[v] = nvar++;
 	CGLS cgls(nvar, 1e-8, true);
-	for(const int h : m.corners()) for(const int d : {0, 1}) {
-		const int nh = m.next(h);
-		double rhs = (U[nh] - U[h])[d];
-		const ReductionMatrix::Row e = M.getRow(2*nh+d) - M.getRow(2*h+d);
-		for(const auto &[i, a] : e)
-			if(i == ReductionMatrix::ONE) rhs -= a;
-			else cgls.addCoeff(map_var[i], a);
-		cgls.setRHS(rhs);
-		cgls.addRow();
+	for(const int f : m.facets()) {
+		const mat2 dU(U[m.h(f,1)] - U[m.h(f,0)], U[m.h(f,2)] - U[m.h(f,0)]);
+		const double sqrt_Area = sqrt(dU(0,0)*dU(1,1) - dU(0,1)*dU(1,0));
+		const double inv_sqrt_Area = 1. / sqrt_Area;
+		const mat2 scaled_inv_dU(inv_sqrt_Area*vec2(dU(1,1), -dU(0,1)), inv_sqrt_Area*vec2(-dU(1,0), dU(0,0)));
+		for(const int i : {0,1}) for(const int j : {0,1}) {
+			const ReductionMatrix::Row Jji =
+				  scaled_inv_dU(i,0) * (M.getRow(2*m.h(f,1)+j) - M.getRow(2*m.h(f,0)+j))
+				+ scaled_inv_dU(i,1) * (M.getRow(2*m.h(f,2)+j) - M.getRow(2*m.h(f,0)+j));
+			double rhs = i==j ? sqrt_Area : 0.;
+			for(const auto &[ind, a] : Jji)
+				if(ind == ReductionMatrix::ONE) rhs -= a;
+				else cgls.addCoeff(map_var[ind], a);
+			cgls.addRow(rhs);
+		}
 	}
 	vector<double> x;
 	cgls.solve(x);

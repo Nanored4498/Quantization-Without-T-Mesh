@@ -17,7 +17,7 @@
 
 using namespace std;
 
-void CGLS::addRow() {
+void CGLS::addRow(double rhs) {
 	for(const auto &[i, ai] : row) {
 		for(const auto &[j, aj] : row) if(i <= j) {
 			if(j > (int)A.size()) {
@@ -55,7 +55,7 @@ void CGLS::solve(vector<double> &x0) {
 	}
 
 	double eps2 = 0.;
-	if((int) x0.size() < n) { if(((uintptr_t)x0.data()%32) == 0) x0.reserve(n2); x0.resize(n, 0.); }
+	if((int) x0.size() < n) { if(((uintptr_t)x0.data()%(size_t)v4d::ALI) == 0) x0.reserve(n2); x0.resize(n, 0.); }
 	for(int i = 0; i < n; ++i) {
 		if(P[i]<=0.) { P[i] = 1.; b[i] = x0[i]; continue; }
 		P[i] = sqrt(P[i]); x0[i] *= P[i]; P[i] = 1. / P[i]; b[i] *= P[i];
@@ -75,7 +75,7 @@ void CGLS::solve(vector<double> &x0) {
 	double *Mcoeff = new(v4d::ALI) double[nnz];
 	int *Min = new(v4i::ALI) int[nnz];
 	int *off = new int[n+1];
-	double *x = ((uintptr_t)x0.data()%32) || ((int) x0.capacity() < n2) ? new(v4d::ALI) double[n2] : x0.data();
+	double *x = ((uintptr_t)x0.data()%(size_t)v4d::ALI) || ((int) x0.capacity() < n2) ? new(v4d::ALI) double[n2] : x0.data();
 	double *r = new(v4d::ALI) double[n2];
 	double *d = new(v4d::ALI) double[n2];
 	double *h = new(v4d::ALI) double[n2];

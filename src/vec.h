@@ -102,3 +102,10 @@ struct vec3 : vec_base<3, double, vec3> {
 	template<typename U, typename W>
 	vec3(const vec_base<3, U, W> &other): vec_base<3, double, vec3>(other) {}
 };
+
+struct mat2 : vec_base<2, vec2, mat2> {
+	vec2 rows[2];
+	mat2(const vec2 &row0, const vec2 &row1): rows{row0, row1} {}
+	inline double operator()(int i, int j) const { return rows[i][j]; }
+	inline double& operator()(int i, int j) { return rows[i][j]; }
+};
