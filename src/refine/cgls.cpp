@@ -47,7 +47,9 @@ void CGLS::solve(vector<double> &x0) {
 	nnz *= 2;
 	chrono::high_resolution_clock::time_point t0;
 	ios::ios_base::fmtflags out_flags;
+	bool stdio_sync = true;
 	if(verbose) {
+		stdio_sync = ios::sync_with_stdio(false);
 		out_flags = out_stream->flags();
 		*out_stream << scientific;
 		*out_stream << "Solving system with " << n << " variables and " << nnz+n << " non zero coeffs\n";
@@ -55,7 +57,7 @@ void CGLS::solve(vector<double> &x0) {
 	}
 
 	double eps2 = 0.;
-	if((int) x0.size() < n) { if(((uintptr_t)x0.data()%(size_t)v4d::ALI) == 0) x0.reserve(n2); x0.resize(n, 0.); }
+	if((int) x0.size() < n) { x0.reserve(n2); x0.resize(n, 0.); }
 	for(int i = 0; i < n; ++i) {
 		if(P[i]<=0.) { P[i] = 1.; b[i] = x0[i]; continue; }
 		P[i] = sqrt(P[i]); x0[i] *= P[i]; P[i] = 1. / P[i]; b[i] *= P[i];
@@ -211,5 +213,6 @@ void CGLS::solve(vector<double> &x0) {
 			<< chrono::duration_cast<chrono::milliseconds>(chrono::high_resolution_clock::now()-t0).count()
 			<< "ms\n||AtA x - Atb|| = " << sqrt(curr_err) << '\n';
 		out_stream->setf(out_flags);
+		ios::sync_with_stdio(stdio_sync);
 	}
 }

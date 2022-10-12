@@ -9,6 +9,7 @@
 
 class CGLS {
 
+public: //TODO: re-make all these values private
 std::vector<std::pair<int, double>> row;
 int nnz = 0;
 
@@ -19,7 +20,6 @@ bool verbose;
 double eps;
 std::ostream* out_stream = &std::cout;
 
-public:
 	CGLS(int n, double eps=1e-8, bool verbose=false): A(n), P(n, 0.), b(n, 0.), verbose(verbose), eps(eps) {}
 
 	inline void addCoeff(int i, double val) { row.emplace_back(i, val); }

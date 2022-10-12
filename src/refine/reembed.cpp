@@ -29,12 +29,20 @@ struct ReductionMatrix {
 	inline void addEquality(Row &&e) { addEquality(e); }
 	inline bool isFixed(Row &e) { sub(e); return e.empty() || (e.size() == 1 && e[0].first == ONE); }
 	inline bool isVar(int v) { return v == ONE || (_rows[v].size() == 1 && _rows[v][0].first == v); } 
+	inline void reIndex() {
+		_m = 0;
+		vector<int> map_var(size());
+		for(const int v : Range(size())) if(simplify(v), isVar(v)) map_var[v] = _m++;
+		for(Row &r : _rows) for(auto &[i, a] : r) if(i != ONE) i = map_var[i];
+	}
 
 	inline std::size_t size() const { return _rows.size(); }
+	inline int m() const { return _m; }
 	inline const Row& getRow(int i) const { return _rows[i]; }
 private:
 	vector<Row> _rows;
 	vector<uint32_t> refSize;
+	int _m;
 
 	void sub(Row &e, uint32_t ref=0);
 };
@@ -43,7 +51,125 @@ private:
 //== Re-embeding function ==
 //==========================
 
-std::vector<vec2> reembed(const Mesh &m, const vector<vec2> &uv, const CutGraph &cg, const vector<bool> &feature,
+void ES(const Mesh &m, const vector<vec2> &U, const ReductionMatrix &M, vector<double> &x, const double lambda=.05, const double delta=5.e-7) {
+	vector<array<ReductionMatrix::Row, 4>> Jreduc(m.nfacets());
+	vector<double> areas(m.nfacets());
+	CGLS cgls(x.size(), 1.e-6);
+	vector<double> dx, g;
+	double eps2;
+
+	// precompute
+	for(const int f : m.facets()) {
+		const mat2 dU(U[m.h(f,1)] - U[m.h(f,0)], U[m.h(f,2)] - U[m.h(f,0)]);
+		const mat2 inv_dU = dU.inv();
+		areas[f] = uvArea(m, U, f);
+		for(const int j : {0,1}) for(const int i : {0,1})
+			Jreduc[f][(j<<1)|i] =
+				  inv_dU(i,0) * (M.getRow(2*m.h(f,1)+j) - M.getRow(2*m.h(f,0)+j))
+				+ inv_dU(i,1) * (M.getRow(2*m.h(f,2)+j) - M.getRow(2*m.h(f,0)+j));
+	}
+	const auto getJ = [&](int f) {
+		mat2 J;
+		for(const int i : {0,1}) for(const int j : {0,1}) {
+			double val = 0.;
+			for(const auto &[ind, a] : Jreduc[f][(i<<1)|j])
+				if(ind == ReductionMatrix::ONE) val += a;
+				else val += a * x[ind];
+			J(i,j) = val;
+		}
+		return J;
+	};
+	const auto getF = [&]() {
+		double F = 0.;
+		for(const int f : m.facets()) {
+			const mat2 J = getJ(f);
+			const double detJ = J.det();
+			const double detJ2 = detJ*detJ;
+			const double eabs_detJ = sqrt(eps2 + detJ2);
+			const double khi = .5 * (detJ2 > 0. ? detJ + eabs_detJ : eps2 / (eabs_detJ - detJ));
+			F += areas[f] * (J.norm2() + lambda * (detJ2 + 1.)) / khi;
+		}
+		return F;
+	};
+
+	for(int step = 0; step < 200; ++step) {
+		double minDet = numeric_limits<double>::max();
+		for(const int f : m.facets()) minDet = min(minDet, getJ(f).det());
+		if(step == 0) eps2 = minDet > 0. ? 1e-10 : min(1., 1.e-14 + 5.e-2 * pow(minDet, 2));
+		else eps2 = min(max(1.e-16, eps2*.9), 1.e-14 + 5.e-2 * pow(min(0., minDet), 2));
+		double F = 0.;
+		g.assign(x.size(), 0.);
+		vector<vector<pair<int, double>>> H(x.size());
+		const double B = (2. * (1. + lambda) * sqrt(eps2 + 1.) - 2.) / lambda - 1.;
+		const double C = 2. * lambda / (1. + B);
+		for(const int f : m.facets()) {
+			const mat2 J = getJ(f);
+			const mat2 Jcom = J.com();
+			const double detJ = J.det();
+			const double detJ2 = detJ*detJ;
+			const double eabs_detJ = sqrt(eps2 + detJ2);
+			const double khi = .5 * (detJ2 > 0. ? detJ + eabs_detJ : eps2 / (eabs_detJ - detJ));
+			const double F_num = J.norm2() + C * (detJ2 + B);
+			const double area = areas[f];
+			F += area * F_num / khi;
+			const mat2 dJ = (area / khi) * (2.*J + (2.*C*detJ - F_num / eabs_detJ) * Jcom);
+			const double daaJ = 2. * area / khi;
+			const double daDJ = - 2. * area / (eabs_detJ * khi);
+			const double dDDJ = 2. * area * (F_num / (eabs_detJ*eabs_detJ) + C * (1 - 2.*detJ/eabs_detJ)) / khi;
+			for(const int i : Range(4)) {
+				for(const auto &[ind, a] : Jreduc[f][i]) if(ind != ReductionMatrix::ONE) g[ind] += a * dJ(i>>1,i&1);
+				for(const int j : Range(4)) {
+					double d2J = i==j ? daaJ : 0.;
+					d2J += daDJ * (J(i>>1,i&1)*Jcom(j>>1,j&1) + Jcom(i>>1,i&1)*J(j>>1,j&1));
+					d2J += dDDJ * (Jcom(i>>1,i&1)*Jcom(j>>1,j&1));
+					for(const auto &[ind, a] : Jreduc[f][i]) if(ind != ReductionMatrix::ONE)
+						for(const auto &[ind2, a2] : Jreduc[f][j]) if(ind <= ind2) {
+							const double hij = d2J*a*a2;
+							if(ind == ind2) {
+								cgls.P[ind] += hij;
+								continue;
+							}
+							// TODO: sort H[ind]
+							const auto it = find_if(H[ind].begin(), H[ind].end(), [&](const pair<int,double> &hik){return hik.first == ind2;});
+							if(it == H[ind].end()) {
+								H[ind].emplace_back(ind2, hij);
+								++ cgls.nnz;
+							} else it->second += hij;
+						}
+				}
+			}
+		}
+		cgls.A = move(H);
+		cgls.b = g;
+		cgls.solve(dx);
+		const double alpha = .3, beta = .5;
+		vector<double> x0 = x;
+		double t = 1., gdx = 0., ng = 0., ndx = 0.;
+		for(const int i : Range(x.size())) {
+			x[i] -= dx[i];
+			ng += g[i]*g[i];
+			ndx += dx[i]*dx[i];
+			gdx += g[i]*dx[i];
+		}
+		if(gdx < 0.) {
+			cerr << "BBUUUUUUUUUUUUUUUUUUUUUGGGGGGGGGGGGGGGGGGGGGGG " << gdx << endl;
+			gdx = (1e-4 - gdx) / ng;
+			for(const int i : Range(x.size())) {
+				dx[i] += gdx*g[i];
+				x[i] = x0[i] - dx[i];
+			}
+			gdx = 1e-4;
+		}
+		while(getF() > F + alpha * t * gdx) {
+			t *= beta;
+			for(const int i : Range(x.size())) x[i] = x0[i] - t*dx[i];
+		}
+		cerr << step << ": " << minDet << ' ' << sqrt(eps2) << ' ' << F << ' ' << sqrt(ng) << ' ' << t << ' ' << ndx << ' ' << gdx/F << endl;
+		if(minDet > 0. && gdx/F < delta) break;
+	}
+}
+
+vector<vec2> reembed(const Mesh &m, const vector<vec2> &uv, const CutGraph &cg, const vector<bool> &feature,
 							const Mesh &qm, const vector<vec2> &quv, const CutGraph &qcg, const vector<bool> &qfeature,
 							const SparseMatrix &D) {
 	// Create system
@@ -113,7 +239,7 @@ std::vector<vec2> reembed(const Mesh &m, const vector<vec2> &uv, const CutGraph 
 		for(const int d : {0,1}) if(h2bi[d] && !M.isFixed(DM[2*qm.v2h(v)+d]))
 			M.addEquality(DM[2*qm.v2h(v)+d]);
 	}
-	for(const int v : Range(M.size())) M.simplify(v);
+	M.reIndex();
 
 	// Rescale objective param
 	vector<vec2> U = uv;
@@ -124,10 +250,7 @@ std::vector<vec2> reembed(const Mesh &m, const vector<vec2> &uv, const CutGraph 
 	for(vec2 &v : U) v *= scale_ratio;
 	
 	// Solve Least Square System
-	int nvar = 0;
-	vector<int> map_var(M.size());
-	for(int v : Range(M.size())) if(M.isVar(v)) map_var[v] = nvar++;
-	CGLS cgls(nvar, 1e-8, true);
+	CGLS cgls(M.m(), 1e-8, true);
 	for(const int f : m.facets()) {
 		const mat2 dU(U[m.h(f,1)] - U[m.h(f,0)], U[m.h(f,2)] - U[m.h(f,0)]);
 		const double sqrt_Area = sqrt(dU(0,0)*dU(1,1) - dU(0,1)*dU(1,0));
@@ -140,19 +263,20 @@ std::vector<vec2> reembed(const Mesh &m, const vector<vec2> &uv, const CutGraph 
 			double rhs = i==j ? sqrt_Area : 0.;
 			for(const auto &[ind, a] : Jji)
 				if(ind == ReductionMatrix::ONE) rhs -= a;
-				else cgls.addCoeff(map_var[ind], a);
+				else cgls.addCoeff(ind, a);
 			cgls.addRow(rhs);
 		}
 	}
 	vector<double> x;
 	cgls.solve(x);
+	ES(m, U, M, x);
 
 	// Translate to uv
 	for(const int h : m.corners()) for(const int d : {0, 1}) {
 		double u = 0.;
 		for(const auto &[i, a] : M.getRow(2*h+d))
 			if(i == ReductionMatrix::ONE) u += a;
-			else u += a*x[map_var[i]];
+			else u += a*x[i];
 		U[h][d] = u;
 	}
 

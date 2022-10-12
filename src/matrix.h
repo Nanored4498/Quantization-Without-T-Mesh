@@ -11,6 +11,7 @@
 template<typename T>
 struct SparseVector : std::vector<std::pair<int, T>> {
 	using Base = std::vector<std::pair<int, T>>;
+	using Scalar = T;
 	using value_type = std::pair<int, T>;
 	using Base::size; using Base::begin; using Base::end;
 	inline SparseVector(std::size_t size=0): Base(size) {}
