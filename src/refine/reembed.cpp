@@ -50,12 +50,12 @@ private:
 //==========================
 //== Re-embeding function ==
 //==========================
-
+#include <chrono>
 void ES(const Mesh &m, const vector<vec2> &U, const ReductionMatrix &M, vector<double> &x, const double lambda=.05, const double delta=5.e-7) {
 	vector<array<ReductionMatrix::Row, 4>> Jreduc(m.nfacets());
 	vector<double> areas(m.nfacets());
-	CGLS cgls(x.size(), 1.e-6);
-	vector<double> dx, g;
+	SymetricSystem SS(x.size(), 1e-6);
+	vector<double> dx;
 	double eps2;
 
 	// precompute
@@ -67,6 +67,9 @@ void ES(const Mesh &m, const vector<vec2> &U, const ReductionMatrix &M, vector<d
 			Jreduc[f][(j<<1)|i] =
 				  inv_dU(i,0) * (M.getRow(2*m.h(f,1)+j) - M.getRow(2*m.h(f,0)+j))
 				+ inv_dU(i,1) * (M.getRow(2*m.h(f,2)+j) - M.getRow(2*m.h(f,0)+j));
+		for(const int i : Range(4)) for(const auto &[ind, a] : Jreduc[f][i]) if(ind != ReductionMatrix::ONE)
+			for(const int j : Range(4))for(const auto &[ind2, a2] : Jreduc[f][j]) if(ind2 != ReductionMatrix::ONE)
+				SS.addCoeff(ind, ind2);
 	}
 	const auto getJ = [&](int f) {
 		mat2 J;
@@ -91,15 +94,16 @@ void ES(const Mesh &m, const vector<vec2> &U, const ReductionMatrix &M, vector<d
 		}
 		return F;
 	};
-
+	SS.setPattern();
+	
 	for(int step = 0; step < 200; ++step) {
+		auto t0 = chrono::high_resolution_clock::now();
 		double minDet = numeric_limits<double>::max();
 		for(const int f : m.facets()) minDet = min(minDet, getJ(f).det());
 		if(step == 0) eps2 = minDet > 0. ? 1e-10 : min(1., 1.e-14 + 5.e-2 * pow(minDet, 2));
 		else eps2 = min(max(1.e-16, eps2*.9), 1.e-14 + 5.e-2 * pow(min(0., minDet), 2));
 		double F = 0.;
-		g.assign(x.size(), 0.);
-		vector<vector<pair<int, double>>> H(x.size());
+		SS.resetMb();
 		const double B = (2. * (1. + lambda) * sqrt(eps2 + 1.) - 2.) / lambda - 1.;
 		const double C = 2. * lambda / (1. + B);
 		for(const int f : m.facets()) {
@@ -117,31 +121,24 @@ void ES(const Mesh &m, const vector<vec2> &U, const ReductionMatrix &M, vector<d
 			const double daDJ = - 2. * area / (eabs_detJ * khi);
 			const double dDDJ = 2. * area * (F_num / (eabs_detJ*eabs_detJ) + C * (1 - 2.*detJ/eabs_detJ)) / khi;
 			for(const int i : Range(4)) {
-				for(const auto &[ind, a] : Jreduc[f][i]) if(ind != ReductionMatrix::ONE) g[ind] += a * dJ(i>>1,i&1);
+				for(const auto &[ind, a] : Jreduc[f][i]) if(ind != ReductionMatrix::ONE) SS.addB(ind, a * dJ(i>>1,i&1));
 				for(const int j : Range(4)) {
 					double d2J = i==j ? daaJ : 0.;
 					d2J += daDJ * (J(i>>1,i&1)*Jcom(j>>1,j&1) + Jcom(i>>1,i&1)*J(j>>1,j&1));
 					d2J += dDDJ * (Jcom(i>>1,i&1)*Jcom(j>>1,j&1));
 					for(const auto &[ind, a] : Jreduc[f][i]) if(ind != ReductionMatrix::ONE)
-						for(const auto &[ind2, a2] : Jreduc[f][j]) if(ind <= ind2) {
-							const double hij = d2J*a*a2;
-							if(ind == ind2) {
-								cgls.P[ind] += hij;
-								continue;
-							}
-							// TODO: sort H[ind]
-							const auto it = find_if(H[ind].begin(), H[ind].end(), [&](const pair<int,double> &hik){return hik.first == ind2;});
-							if(it == H[ind].end()) {
-								H[ind].emplace_back(ind2, hij);
-								++ cgls.nnz;
-							} else it->second += hij;
-						}
+						for(const auto &[ind2, a2] : Jreduc[f][j]) if(ind2 != ReductionMatrix::ONE)
+							SS.addCoeff(ind, ind2, d2J*a*a2);
 				}
 			}
 		}
-		cgls.A = move(H);
-		cgls.b = g;
-		cgls.solve(dx);
+		cerr << (chrono::high_resolution_clock::now()-t0).count()/1000 << endl;
+		t0 = chrono::high_resolution_clock::now();
+		vector<double> g = SS.getB();
+		SS.precondion();
+		solve(SS, dx, &cout);
+		cerr << (chrono::high_resolution_clock::now()-t0).count()/1000 << endl;
+		t0 = chrono::high_resolution_clock::now();
 		const double alpha = .3, beta = .5;
 		vector<double> x0 = x;
 		double t = 1., gdx = 0., ng = 0., ndx = 0.;
@@ -164,6 +161,7 @@ void ES(const Mesh &m, const vector<vec2> &U, const ReductionMatrix &M, vector<d
 			t *= beta;
 			for(const int i : Range(x.size())) x[i] = x0[i] - t*dx[i];
 		}
+		cerr << (chrono::high_resolution_clock::now()-t0).count()/1000 << endl;
 		cerr << step << ": " << minDet << ' ' << sqrt(eps2) << ' ' << F << ' ' << sqrt(ng) << ' ' << t << ' ' << ndx << ' ' << gdx/F << endl;
 		if(minDet > 0. && gdx/F < delta) break;
 	}
@@ -250,7 +248,7 @@ vector<vec2> reembed(const Mesh &m, const vector<vec2> &uv, const CutGraph &cg, 
 	for(vec2 &v : U) v *= scale_ratio;
 	
 	// Solve Least Square System
-	CGLS cgls(M.m(), 1e-8, true);
+	LeastSquareSystem LS(M.m(), 1e-8);
 	for(const int f : m.facets()) {
 		const mat2 dU(U[m.h(f,1)] - U[m.h(f,0)], U[m.h(f,2)] - U[m.h(f,0)]);
 		const double sqrt_Area = sqrt(dU(0,0)*dU(1,1) - dU(0,1)*dU(1,0));
@@ -263,12 +261,13 @@ vector<vec2> reembed(const Mesh &m, const vector<vec2> &uv, const CutGraph &cg, 
 			double rhs = i==j ? sqrt_Area : 0.;
 			for(const auto &[ind, a] : Jji)
 				if(ind == ReductionMatrix::ONE) rhs -= a;
-				else cgls.addCoeff(ind, a);
-			cgls.addRow(rhs);
+				else LS.addCoeff(ind, a);
+			LS.addRow(rhs);
 		}
 	}
 	vector<double> x;
-	cgls.solve(x);
+	LS.compact();
+	solve(LS, x, &cout);
 	ES(m, U, M, x);
 
 	// Translate to uv
