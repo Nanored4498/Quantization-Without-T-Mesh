@@ -4,9 +4,9 @@
 
 #pragma once
 
-#include <vector>
-#include <ostream>
 #include <algorithm>
+#include <ostream>
+#include <vector>
 
 template<typename T>
 struct SparseVector : std::vector<std::pair<int, T>> {

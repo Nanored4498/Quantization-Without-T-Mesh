@@ -50,13 +50,13 @@ private:
 //==========================
 //== Re-embeding function ==
 //==========================
-#include <chrono>
-void ES(const Mesh &m, const vector<vec2> &U, const ReductionMatrix &M, vector<double> &x, const double lambda=.05, const double delta=5.e-7) {
+
+void ES(const Mesh &m, const vector<vec2> &U, const ReductionMatrix &M, vector<double> &x, const double lambda=.05, const double delta=1.e-9) {
 	vector<array<ReductionMatrix::Row, 4>> Jreduc(m.nfacets());
 	vector<double> areas(m.nfacets());
 	SymetricSystem SS(x.size(), 1e-6);
-	vector<double> dx;
-	double eps2;
+	vector<double> dx, x0, g;
+	double eps2 = 1e9;
 
 	// precompute
 	for(const int f : m.facets()) {
@@ -84,24 +84,24 @@ void ES(const Mesh &m, const vector<vec2> &U, const ReductionMatrix &M, vector<d
 	};
 	const auto getF = [&]() {
 		double F = 0.;
+		const double B = (2. * (1. + lambda) * sqrt(eps2 + 1.) - 2.) / lambda - 1.;
+		const double C = 2. * lambda / (1. + B);
 		for(const int f : m.facets()) {
 			const mat2 J = getJ(f);
 			const double detJ = J.det();
 			const double detJ2 = detJ*detJ;
 			const double eabs_detJ = sqrt(eps2 + detJ2);
 			const double khi = .5 * (detJ2 > 0. ? detJ + eabs_detJ : eps2 / (eabs_detJ - detJ));
-			F += areas[f] * (J.norm2() + lambda * (detJ2 + 1.)) / khi;
+			F += areas[f] * (J.norm2() + C * (detJ2 + B)) / khi;
 		}
 		return F;
 	};
 	SS.setPattern();
 	
 	for(int step = 0; step < 200; ++step) {
-		auto t0 = chrono::high_resolution_clock::now();
 		double minDet = numeric_limits<double>::max();
 		for(const int f : m.facets()) minDet = min(minDet, getJ(f).det());
-		if(step == 0) eps2 = minDet > 0. ? 1e-10 : min(1., 1.e-14 + 5.e-2 * pow(minDet, 2));
-		else eps2 = min(max(1.e-16, eps2*.9), 1.e-14 + 5.e-2 * pow(min(0., minDet), 2));
+		eps2 = min(max(1.e-16, eps2*.9), 1.e-14 + 5.e-2 * pow(min(0., minDet), 2));
 		double F = 0.;
 		SS.resetMb();
 		const double B = (2. * (1. + lambda) * sqrt(eps2 + 1.) - 2.) / lambda - 1.;
@@ -126,43 +126,139 @@ void ES(const Mesh &m, const vector<vec2> &U, const ReductionMatrix &M, vector<d
 					double d2J = i==j ? daaJ : 0.;
 					d2J += daDJ * (J(i>>1,i&1)*Jcom(j>>1,j&1) + Jcom(i>>1,i&1)*J(j>>1,j&1));
 					d2J += dDDJ * (Jcom(i>>1,i&1)*Jcom(j>>1,j&1));
-					for(const auto &[ind, a] : Jreduc[f][i]) if(ind != ReductionMatrix::ONE)
+					for(const auto &[ind, a] : Jreduc[f][i]) if(ind != ReductionMatrix::ONE) {
+						const double mul = d2J*a;
 						for(const auto &[ind2, a2] : Jreduc[f][j]) if(ind2 != ReductionMatrix::ONE)
-							SS.addCoeff(ind, ind2, d2J*a*a2);
+							SS.addCoeff(ind, ind2, mul*a2);
+					}
 				}
 			}
 		}
-		cerr << (chrono::high_resolution_clock::now()-t0).count()/1000 << endl;
-		t0 = chrono::high_resolution_clock::now();
-		vector<double> g = SS.getB();
+		g.assign(SS.getB().begin(), SS.getB().end());
 		SS.precondion();
 		solve(SS, dx, &cout);
-		cerr << (chrono::high_resolution_clock::now()-t0).count()/1000 << endl;
-		t0 = chrono::high_resolution_clock::now();
-		const double alpha = .3, beta = .5;
-		vector<double> x0 = x;
-		double t = 1., gdx = 0., ng = 0., ndx = 0.;
+		constexpr double alpha = .25, beta = .5;
+		double t = 1., gdx = 0.;
+		x0.assign(x.begin(), x.end());
 		for(const int i : Range(x.size())) {
 			x[i] -= dx[i];
-			ng += g[i]*g[i];
-			ndx += dx[i]*dx[i];
 			gdx += g[i]*dx[i];
 		}
-		if(gdx < 0.) {
-			cerr << "BBUUUUUUUUUUUUUUUUUUUUUGGGGGGGGGGGGGGGGGGGGGGG " << gdx << endl;
-			gdx = (1e-4 - gdx) / ng;
-			for(const int i : Range(x.size())) {
-				dx[i] += gdx*g[i];
-				x[i] = x0[i] - dx[i];
-			}
-			gdx = 1e-4;
-		}
-		while(getF() > F + alpha * t * gdx) {
+		while(getF() > F - alpha * t * gdx) {
 			t *= beta;
 			for(const int i : Range(x.size())) x[i] = x0[i] - t*dx[i];
 		}
-		cerr << (chrono::high_resolution_clock::now()-t0).count()/1000 << endl;
-		cerr << step << ": " << minDet << ' ' << sqrt(eps2) << ' ' << F << ' ' << sqrt(ng) << ' ' << t << ' ' << ndx << ' ' << gdx/F << endl;
+		cerr << step << ": " << minDet << ' ' << sqrt(eps2) << ' ' << F << ' ' << gdx/F << ' ' << t << endl;
+		if(minDet > 0. && gdx/F < delta) break;
+	}
+}
+
+void ES2(const Mesh &m, const vector<vec2> &U, const ReductionMatrix &M, vector<double> &x, const double lambda=.05, const double delta=1.e-9) {
+	vector<array<ReductionMatrix::Row, 4>> Jreduc(m.nfacets());
+	vector<double> areas(m.nfacets());
+	vector<double> dx, g;
+	double eps2 = 1e9;
+
+	// precompute
+	for(const int f : m.facets()) {
+		const mat2 dU(U[m.h(f,1)] - U[m.h(f,0)], U[m.h(f,2)] - U[m.h(f,0)]);
+		const mat2 inv_dU = dU.inv();
+		areas[f] = uvArea(m, U, f);
+		for(const int j : {0,1}) for(const int i : {0,1})
+			Jreduc[f][(j<<1)|i] =
+				  inv_dU(i,0) * (M.getRow(2*m.h(f,1)+j) - M.getRow(2*m.h(f,0)+j))
+				+ inv_dU(i,1) * (M.getRow(2*m.h(f,2)+j) - M.getRow(2*m.h(f,0)+j));
+	}
+	const auto getJ = [&](int f) {
+		mat2 J;
+		for(const int i : {0,1}) for(const int j : {0,1}) {
+			double val = 0.;
+			for(const auto &[ind, a] : Jreduc[f][(i<<1)|j])
+				if(ind == ReductionMatrix::ONE) val += a;
+				else val += a * x[ind];
+			J(i,j) = val;
+		}
+		return J;
+	};
+	const auto getF = [&]() {
+		double F = 0.;
+		const double B = (2. * (1. + lambda) * sqrt(eps2 + 1.) - 2.) / lambda - 1.;
+		const double C = 2. * lambda / (1. + B);
+		for(const int f : m.facets()) {
+			const mat2 J = getJ(f);
+			const double detJ = J.det();
+			const double detJ2 = detJ*detJ;
+			const double eabs_detJ = sqrt(eps2 + detJ2);
+			const double khi = .5 * (detJ2 > 0. ? detJ + eabs_detJ : eps2 / (eabs_detJ - detJ));
+			F += areas[f] * (J.norm2() + C * (detJ2 + B)) / khi;
+		}
+		return F;
+	};
+	
+	const int MH = 10;
+	vector<vector<double>> s, y;
+	vector<double> rho, alpha;
+	for(int step = 0; step < 2000; ++step) {
+		double minDet = numeric_limits<double>::max();
+		for(const int f : m.facets()) minDet = min(minDet, getJ(f).det());
+		eps2 = min(max(1.e-16, eps2*.987), 1.e-14 + 5.e-2 * pow(min(0., minDet), 2));
+		double F = 0.;
+		const double B = (2. * (1. + lambda) * sqrt(eps2 + 1.) - 2.) / lambda - 1.;
+		const double C = 2. * lambda / (1. + B);
+		g.assign(x.size(), 0.);
+		for(const int f : m.facets()) {
+			const mat2 J = getJ(f);
+			const double detJ = J.det();
+			const double detJ2 = detJ*detJ;
+			const double eabs_detJ = sqrt(eps2 + detJ2);
+			const double khi = .5 * (detJ2 > 0. ? detJ + eabs_detJ : eps2 / (eabs_detJ - detJ));
+			const double F_num = J.norm2() + C * (detJ2 + B);
+			const double area = areas[f];
+			F += area * F_num / khi;
+			const mat2 dJ = (area / khi) * (2.*J + (2.*C*detJ - F_num / eabs_detJ) * J.com());
+			for(const int i : Range(4)) for(const auto &[ind, a] : Jreduc[f][i]) if(ind != ReductionMatrix::ONE) g[ind] += a * dJ(i>>1,i&1);
+		}
+		// LBFGS
+		dx = g;
+		if(step) {
+			for(const int i : Range(x.size())) s[step-1][i] = x[i] - s[step-1][i];
+			for(const int i : Range(x.size())) y[step-1][i] = g[i] - y[step-1][i];
+			for(const int i : Range(x.size())) rho[step-1] += s[step-1][i] * y[step-1][i];
+			rho[step-1] = 1. / rho[step-1];
+			for(int k = step-1; k >= max(0, step-MH); --k) {
+				alpha[k] = 0;
+				for(const int i : Range(x.size())) alpha[k] += s[k][i]*dx[i];
+				alpha[k] *= rho[k];
+				for(const int i : Range(x.size())) dx[i] -= alpha[k]*y[k][i];
+			}
+			double gamN = 0., gamD = 0.;
+			for(const int i : Range(x.size())) gamN += s[step-1][i]*y[step-1][i];
+			for(const int i : Range(x.size())) gamD += y[step-1][i]*y[step-1][i];
+			const double gam = gamN/gamD;
+			for(const int i : Range(x.size())) dx[i] *= gam;
+			for(int k = max(0, step-MH); k < step; ++k) {
+				double beta = 0.;
+				for(const int i : Range(x.size())) beta += y[k][i]*dx[i];
+				beta = (alpha[k] - rho[k]*beta);
+				for(const int i : Range(x.size())) dx[i] += beta*s[k][i];
+			}
+		}
+		s.push_back(x);
+		y.push_back(g);
+		rho.push_back(0.);
+		alpha.push_back(0.);
+		//=======
+		constexpr double alpha = .25, beta = .5;
+		double t = 1., gdx = 0.;
+		for(const int i : Range(x.size())) {
+			x[i] -= dx[i];
+			gdx += g[i]*dx[i];
+		}
+		while(t > 1e-15 && getF() > F - alpha * t * gdx) {
+			t *= beta;
+			for(const int i : Range(x.size())) x[i] = s[step][i] - t*dx[i];
+		}
+		if((step%10)==0 || step==1999 || (minDet > 0. && gdx/F < delta)) cerr << step << ": " << minDet << ' ' << sqrt(eps2) << ' ' << F << ' ' << gdx/F << ' ' << t << endl;
 		if(minDet > 0. && gdx/F < delta) break;
 	}
 }
