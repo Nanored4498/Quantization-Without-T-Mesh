@@ -136,7 +136,7 @@ void ES(const Mesh &m, const vector<vec2> &U, const ReductionMatrix &M, vector<d
 		}
 		g.assign(SS.getB().begin(), SS.getB().end());
 		SS.precondion();
-		solve(SS, dx, &cout);
+		solve(SS, dx);
 		constexpr double alpha = .25, beta = .5;
 		double t = 1., gdx = 0.;
 		x0.assign(x.begin(), x.end());
@@ -148,7 +148,7 @@ void ES(const Mesh &m, const vector<vec2> &U, const ReductionMatrix &M, vector<d
 			t *= beta;
 			for(const int i : Range(x.size())) x[i] = x0[i] - t*dx[i];
 		}
-		cerr << step << ": " << minDet << ' ' << sqrt(eps2) << ' ' << F << ' ' << gdx/F << ' ' << t << endl;
+		cerr << step << ": " << minDet << ' ' << sqrt(eps2) << ' ' << F << ' ' << gdx/F << endl;
 		if(minDet > 0. && gdx/F < delta) break;
 	}
 }
@@ -156,7 +156,7 @@ void ES(const Mesh &m, const vector<vec2> &U, const ReductionMatrix &M, vector<d
 void ES2(const Mesh &m, const vector<vec2> &U, const ReductionMatrix &M, vector<double> &x, const double lambda=.05, const double delta=1.e-9) {
 	vector<array<ReductionMatrix::Row, 4>> Jreduc(m.nfacets());
 	vector<double> areas(m.nfacets());
-	vector<double> dx, g;
+	vector<double> dx, g, diag(x.size(), 1.);
 	double eps2 = 1e9;
 
 	// precompute
@@ -364,7 +364,7 @@ vector<vec2> reembed(const Mesh &m, const vector<vec2> &uv, const CutGraph &cg, 
 	vector<double> x;
 	LS.compact();
 	solve(LS, x, &cout);
-	ES(m, U, M, x);
+	ES2(m, U, M, x);
 
 	// Translate to uv
 	for(const int h : m.corners()) for(const int d : {0, 1}) {

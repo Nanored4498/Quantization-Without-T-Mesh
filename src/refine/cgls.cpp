@@ -61,21 +61,14 @@ void SymetricSystem::precondion() {
 void LeastSquareSystem::addRow(double rhs) {
 	for(const auto &[i, ai] : row) {
 		for(const auto &[j, aj] : row) if(i <= j) {
-			if(j > (int)A.size()) {
-				A.resize(j);
-				P.resize(j, 0.);
-				b.resize(j, 0.);
-			}
 			const double a = ai*aj;
 			if(i == j) {
 				P[i] += a;
 				continue;
 			}
 			const auto it = find_if(A[i].begin(), A[i].end(), [&](const auto &c){ return c.first == j; });
-			if(it == A[i].end()) {
-				A[i].emplace_back(j, a);
-				nnz += 2;
-			} else it->second += a;
+			if(it == A[i].end()) A[i].emplace_back(j, a);
+			else it->second += a;
 		}
 		b[i] += rhs * ai;
 	}
@@ -84,9 +77,10 @@ void LeastSquareSystem::addRow(double rhs) {
 
 void LeastSquareSystem::compact() {
 	eps2 = 0.;
+	nnz = 0;
 	for(int i = 0; i < N(); ++i) {
 		if(P[i] <= 0.) { P[i] = 1.; continue; }
-		++ nnz;
+		nnz += 2.*A[i].size()+1;
 		A[i].emplace_back(i, 1.);
 		P[i] = 1. / sqrt(P[i]);
 		b[i] *= P[i];

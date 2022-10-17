@@ -23,11 +23,10 @@ public:
 
 void solve(const LinearSystem &LS, std::vector<double> &x, std::ostream* out_stream = nullptr);
 
-class SymetricSystem : public LinearSystem {
-private:
+class BasicLinearSystem : public LinearSystem {
+protected:
 	int n, nnz, Msize;
 	double eps, eps2;
-	std::vector<std::vector<int>> A;
 	std::vector<double> P, b;
 	double* Mcoeff = nullptr;
 	int* Min;
@@ -42,8 +41,8 @@ private:
 	}
 
 public:
-	SymetricSystem(int n, double eps=1e-8): n(n), eps(eps), A(n) {}
-	~SymetricSystem() { clean(); }
+	BasicLinearSystem(int n, double eps): n(n), eps(eps) {}
+	~BasicLinearSystem() { clean(); }
 
 	inline int N() const { return n; }
 	inline int NNZ() const { return nnz; }
@@ -51,8 +50,15 @@ public:
 	inline std::tuple<const double*, const int*, const int*, const double*> Mb() const { return {Mcoeff,Min,off,b.data()}; };
 	inline double threshold() const { return eps2; };
 
-	inline void preProcess(std::vector<double> &x) const { for(int i = 0; i < N(); ++i) x[i] /= P[i]; }
-	inline void postProcess(std::vector<double> &x) const { for(int i = 0; i < N(); ++i) x[i] *= P[i]; }
+	inline void preProcess(std::vector<double> &x) const { for(int i = 0; i < n; ++i) x[i] /= P[i]; }
+	inline void postProcess(std::vector<double> &x) const { for(int i = 0; i < n; ++i) x[i] *= P[i]; }
+};
+
+class SymetricSystem : public BasicLinearSystem {
+private:
+	std::vector<std::vector<int>> A;
+public:
+	SymetricSystem(int n, double eps=1e-8): BasicLinearSystem(n, eps), A(n) {}
 
 	inline void addCoeff(int i, int j) { if(std::find(A[i].begin(), A[i].end(), j) == A[i].end()) A[i].push_back(j); }
 	void setPattern();
@@ -63,39 +69,13 @@ public:
 	inline void resetMb() { std::fill_n(Mcoeff, Msize, 0.); P.assign(n, 0.); b.assign(n, 0.); }
 };
 
-class LeastSquareSystem : public LinearSystem {
+class LeastSquareSystem : public BasicLinearSystem {
 private:
-	double eps, eps2;
-	double* Mcoeff = nullptr;
-	int* Min;
-	int* off;
-
-	inline void clean() {
-		if(!Mcoeff) return;
-		delete[] Mcoeff;
-		delete[] Min;
-		delete[] off;
-		Mcoeff = nullptr;
-	}
-
-public:
-	int nnz, Msize;
 	std::vector<std::pair<int, double>> row;
 	std::vector<std::vector<std::pair<int, double>>> A;
-	std::vector<double> P, b;
-	std::tuple<double*, int*, int*> getM(std::vector<double> &x);
-
-	LeastSquareSystem(int n, double eps=1e-8): eps(eps), nnz(0), A(n), P(n, 0.), b(n, 0.) {}
+public:
+	LeastSquareSystem(int n, double eps=1e-8): BasicLinearSystem(n, eps), A(n) { P.assign(n, 0.); b.assign(n, 0.); }
 	~LeastSquareSystem() { clean(); }
-
-	inline int N() const { return A.size(); }
-	inline int NNZ() const { return nnz; }
-	inline int MSize() const { return Msize; }
-	inline std::tuple<const double*, const int*, const int*, const double*> Mb() const { return {Mcoeff,Min,off,b.data()}; };
-	inline double threshold() const { return eps2; };
-
-	inline void preProcess(std::vector<double> &x) const { for(int i = 0; i < N(); ++i) x[i] /= P[i]; }
-	inline void postProcess(std::vector<double> &x) const { for(int i = 0; i < N(); ++i) x[i] *= P[i]; }
 
 	void compact();
 	inline void addCoeff(int i, double val) { row.emplace_back(i, val); }
