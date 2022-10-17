@@ -102,7 +102,7 @@ void LeastSquareSystem::compact() {
 	clean();
 	Mcoeff = new(v4d::ALI) double[Msize];
 	Min = new(v4i::ALI) int[Msize];
-	off = new int[N()+1];
+	off = new int[n+1];
 	off[0] = 0;
 	Msize = 0;
 	for(int i = 0; i < N(); ++i) {
@@ -146,7 +146,7 @@ void solve(const LinearSystem &LS, vector<double> &x0, std::ostream* out_stream)
     double curr_err = 0., alpha, beta;
 	int k = 0;
 
-	const int NT = thread::hardware_concurrency(); 
+	const int NT = thread::hardware_concurrency();
 	int num_working = NT;
 	int step = 0;
 	mutex redution_mutex, working_mutex;

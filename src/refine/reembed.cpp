@@ -101,7 +101,8 @@ void ES(const Mesh &m, const vector<vec2> &U, const ReductionMatrix &M, vector<d
 	for(int step = 0; step < 200; ++step) {
 		double minDet = numeric_limits<double>::max();
 		for(const int f : m.facets()) minDet = min(minDet, getJ(f).det());
-		eps2 = min(max(1.e-16, eps2*.9), 1.e-14 + 5.e-2 * pow(min(0., minDet), 2));
+		const double detEPS = 1.e-14 + 5.e-2 * pow(min(0., minDet), 2);
+		eps2 = min(max(1e-2*detEPS, eps2*.9), detEPS);
 		double F = 0.;
 		SS.resetMb();
 		const double B = (2. * (1. + lambda) * sqrt(eps2 + 1.) - 2.) / lambda - 1.;
@@ -148,7 +149,7 @@ void ES(const Mesh &m, const vector<vec2> &U, const ReductionMatrix &M, vector<d
 			t *= beta;
 			for(const int i : Range(x.size())) x[i] = x0[i] - t*dx[i];
 		}
-		cerr << step << ": " << minDet << ' ' << sqrt(eps2) << ' ' << F << ' ' << gdx/F << endl;
+		cerr << step << ": " << minDet << ' ' << sqrt(eps2) << ' ' << F << ' ' << gdx/F << " " << t << endl;
 		if(minDet > 0. && gdx/F < delta) break;
 	}
 }
@@ -156,7 +157,6 @@ void ES(const Mesh &m, const vector<vec2> &U, const ReductionMatrix &M, vector<d
 void ES2(const Mesh &m, const vector<vec2> &U, const ReductionMatrix &M, vector<double> &x, const double lambda=.05, const double delta=1.e-9) {
 	vector<array<ReductionMatrix::Row, 4>> Jreduc(m.nfacets());
 	vector<double> areas(m.nfacets());
-	vector<double> dx, g, diag(x.size(), 1.);
 	double eps2 = 1e9;
 
 	// precompute
@@ -195,17 +195,22 @@ void ES2(const Mesh &m, const vector<vec2> &U, const ReductionMatrix &M, vector<
 		return F;
 	};
 	
-	const int MH = 10;
-	vector<vector<double>> s, y;
-	vector<double> rho, alpha;
+	const int MH = 8;
+	const int N = x.size();
+	vector<double> rho(MH), alpha(MH), s(MH*N), y(MH*N);
+	vector<double> dx(N), g(N), x0(N), g0(N), diag(N);
 	for(int step = 0; step < 2000; ++step) {
 		double minDet = numeric_limits<double>::max();
 		for(const int f : m.facets()) minDet = min(minDet, getJ(f).det());
-		eps2 = min(max(1.e-16, eps2*.987), 1.e-14 + 5.e-2 * pow(min(0., minDet), 2));
+		if(step%16==0 && eps2*1e16 > 1.0001) {
+			const double detEPS = 1.e-14 + 5.e-2 * pow(min(0., minDet), 2);
+			eps2 = min(max(1e-2*detEPS, eps2*.85), 1.e-14 + 5.e-2 * pow(min(0., minDet), 2));
+			diag.assign(N, 1.);
+		}
 		double F = 0.;
 		const double B = (2. * (1. + lambda) * sqrt(eps2 + 1.) - 2.) / lambda - 1.;
 		const double C = 2. * lambda / (1. + B);
-		g.assign(x.size(), 0.);
+		g.assign(N, 0.);
 		for(const int f : m.facets()) {
 			const mat2 J = getJ(f);
 			const double detJ = J.det();
@@ -219,47 +224,63 @@ void ES2(const Mesh &m, const vector<vec2> &U, const ReductionMatrix &M, vector<
 			for(const int i : Range(4)) for(const auto &[ind, a] : Jreduc[f][i]) if(ind != ReductionMatrix::ONE) g[ind] += a * dJ(i>>1,i&1);
 		}
 		// LBFGS
-		dx = g;
+		dx.assign(g.begin(), g.end());
 		if(step) {
-			for(const int i : Range(x.size())) s[step-1][i] = x[i] - s[step-1][i];
-			for(const int i : Range(x.size())) y[step-1][i] = g[i] - y[step-1][i];
-			for(const int i : Range(x.size())) rho[step-1] += s[step-1][i] * y[step-1][i];
-			rho[step-1] = 1. / rho[step-1];
-			for(int k = step-1; k >= max(0, step-MH); --k) {
-				alpha[k] = 0;
-				for(const int i : Range(x.size())) alpha[k] += s[k][i]*dx[i];
-				alpha[k] *= rho[k];
-				for(const int i : Range(x.size())) dx[i] -= alpha[k]*y[k][i];
+			const int k0 = step%MH;
+			const int i0 = k0*N;
+			const int K = min(step, MH);
+			double* const s0 = &s[i0];
+			double* const y0 = &y[i0];
+			double yy = 0., ss = 0., ys = 0.;
+			for(const int i : Range(N)) {
+				s0[i] = x[i] - x0[i];
+				y0[i] = g[i] - g0[i];
+				ss += s0[i]*s0[i]/diag[i];
+				yy += y0[i]*y0[i]*diag[i];
+				ys += s0[i]*y0[i];
 			}
-			double gamN = 0., gamD = 0.;
-			for(const int i : Range(x.size())) gamN += s[step-1][i]*y[step-1][i];
-			for(const int i : Range(x.size())) gamD += y[step-1][i]*y[step-1][i];
-			const double gam = gamN/gamD;
-			for(const int i : Range(x.size())) dx[i] *= gam;
-			for(int k = max(0, step-MH); k < step; ++k) {
+			rho[k0] = 1. / ys;
+			for(int k = 0; k < K; ++k) {
+				const int kk = (k0+MH-k)%MH;
+				const int ik = kk*N;
+				double sdx = 0.;
+				const double* const sk = &s[ik];
+				for(const int i : Range(N)) sdx += sk[i]*dx[i];
+				alpha[kk] = rho[kk] * sdx;
+				const double* const yk = &y[ik];
+				for(const int i : Range(N)) dx[i] -= alpha[kk]*yk[i];
+			}
+			for(const int i : Range(N)) {
+				diag[i] *= ys / (yy + y0[i]*y0[i]*diag[i] - yy*s0[i]*s0[i] / (ss*diag[i]));
+				dx[i] *= diag[i];
+			}
+			for(int k = K-1; k >= 0; --k) {
+				const int kk = (k0+MH-k)%MH;
+				const int ik = kk*N;
 				double beta = 0.;
-				for(const int i : Range(x.size())) beta += y[k][i]*dx[i];
-				beta = (alpha[k] - rho[k]*beta);
-				for(const int i : Range(x.size())) dx[i] += beta*s[k][i];
+				const double* const yk = &y[ik];
+				for(const int i : Range(N)) beta += yk[i]*dx[i];
+				beta = alpha[kk] - rho[kk]*beta;
+				const double* const sk = &s[ik];
+				for(const int i : Range(N)) dx[i] += beta*sk[i];
 			}
 		}
-		s.push_back(x);
-		y.push_back(g);
-		rho.push_back(0.);
-		alpha.push_back(0.);
+		x0.assign(x.begin(), x.end());
+		g0.assign(g.begin(), g.end());
 		//=======
-		constexpr double alpha = .25, beta = .5;
+		constexpr double alpha = .2, beta = .5;
 		double t = 1., gdx = 0.;
 		for(const int i : Range(x.size())) {
 			x[i] -= dx[i];
 			gdx += g[i]*dx[i];
 		}
-		while(t > 1e-15 && getF() > F - alpha * t * gdx) {
+		while(t > 1e-10 && getF() > F - alpha * t * gdx) {
 			t *= beta;
-			for(const int i : Range(x.size())) x[i] = s[step][i] - t*dx[i];
+			for(const int i : Range(x.size())) x[i] = x0[i] - t*dx[i];
 		}
-		if((step%10)==0 || step==1999 || (minDet > 0. && gdx/F < delta)) cerr << step << ": " << minDet << ' ' << sqrt(eps2) << ' ' << F << ' ' << gdx/F << ' ' << t << endl;
-		if(minDet > 0. && gdx/F < delta) break;
+		if((step%10)==0 || step==1999 || (minDet > 0. && eps2 < 1e-15 && gdx/F < delta)) cerr << step << ": " << minDet << ' ' << sqrt(eps2) << ' ' << F << ' ' << gdx/F << ' ' << t << endl;
+		// cerr << step << ": " << minDet << ' ' << sqrt(eps2) << ' ' << F << ' ' << gdx/F << ' ' << t << endl;
+		if(minDet > 0. && eps2 < 1e-15 && gdx/F < delta) break;
 	}
 }
 
@@ -364,7 +385,7 @@ vector<vec2> reembed(const Mesh &m, const vector<vec2> &uv, const CutGraph &cg, 
 	vector<double> x;
 	LS.compact();
 	solve(LS, x, &cout);
-	ES2(m, U, M, x);
+	ES(m, U, M, x);
 
 	// Translate to uv
 	for(const int h : m.corners()) for(const int d : {0, 1}) {
