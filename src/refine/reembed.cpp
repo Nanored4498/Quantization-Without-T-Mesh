@@ -84,8 +84,8 @@ void ES(const Mesh &m, const vector<vec2> &U, const ReductionMatrix &M, vector<d
 	};
 	const auto getF = [&]() {
 		double F = 0.;
-		const double B = (2. * (1. + lambda) * sqrt(eps2 + 1.) - 2.) / lambda - 1.;
-		const double C = 2. * lambda / (1. + B);
+		const double C = lambda*lambda / ((1. + lambda) * sqrt(eps2 + 1.) - 1.);
+		const double B = (2. * (1. + C) * sqrt(eps2 + 1.) - 2.) / C - 1.;
 		for(const int f : m.facets()) {
 			const mat2 J = getJ(f);
 			const double detJ = J.det();
@@ -102,11 +102,12 @@ void ES(const Mesh &m, const vector<vec2> &U, const ReductionMatrix &M, vector<d
 		double minDet = numeric_limits<double>::max();
 		for(const int f : m.facets()) minDet = min(minDet, getJ(f).det());
 		const double detEPS = 1.e-14 + 5.e-2 * pow(min(0., minDet), 2);
-		eps2 = min(max(1e-2*detEPS, eps2*.9), detEPS);
+		eps2 = min(max(.01*detEPS, eps2*.9), detEPS);
+		if(!step && eps2 > 1.) eps2 = max(1., .1*detEPS);
 		double F = 0.;
 		SS.resetMb();
-		const double B = (2. * (1. + lambda) * sqrt(eps2 + 1.) - 2.) / lambda - 1.;
-		const double C = 2. * lambda / (1. + B);
+		const double C = lambda*lambda / ((1. + lambda) * sqrt(eps2 + 1.) - 1.);
+		const double B = (2. * (1. + C) * sqrt(eps2 + 1.) - 2.) / C - 1.;
 		for(const int f : m.facets()) {
 			const mat2 J = getJ(f);
 			const mat2 Jcom = J.com();
@@ -182,8 +183,8 @@ void ES2(const Mesh &m, const vector<vec2> &U, const ReductionMatrix &M, vector<
 	};
 	const auto getF = [&]() {
 		double F = 0.;
-		const double B = (2. * (1. + lambda) * sqrt(eps2 + 1.) - 2.) / lambda - 1.;
-		const double C = 2. * lambda / (1. + B);
+		const double C = lambda*lambda / ((1. + lambda) * sqrt(eps2 + 1.) - 1.);
+		const double B = (2. * (1. + C) * sqrt(eps2 + 1.) - 2.) / C - 1.;
 		for(const int f : m.facets()) {
 			const mat2 J = getJ(f);
 			const double detJ = J.det();
@@ -204,12 +205,13 @@ void ES2(const Mesh &m, const vector<vec2> &U, const ReductionMatrix &M, vector<
 		for(const int f : m.facets()) minDet = min(minDet, getJ(f).det());
 		if(step%16==0 && eps2*1e16 > 1.0001) {
 			const double detEPS = 1.e-14 + 5.e-2 * pow(min(0., minDet), 2);
-			eps2 = min(max(1e-2*detEPS, eps2*.85), 1.e-14 + 5.e-2 * pow(min(0., minDet), 2));
+			eps2 = min(max(0.01*detEPS, eps2*.85), 1.e-14 + 5.e-2 * pow(min(0., minDet), 2));
+			if(!step && eps2 > 1.) eps2 = max(1., .1*detEPS);
 			diag.assign(N, 1.);
 		}
 		double F = 0.;
-		const double B = (2. * (1. + lambda) * sqrt(eps2 + 1.) - 2.) / lambda - 1.;
-		const double C = 2. * lambda / (1. + B);
+		const double C = lambda*lambda / ((1. + lambda) * sqrt(eps2 + 1.) - 1.);
+		const double B = (2. * (1. + C) * sqrt(eps2 + 1.) - 2.) / C - 1.;
 		g.assign(N, 0.);
 		for(const int f : m.facets()) {
 			const mat2 J = getJ(f);
@@ -268,7 +270,7 @@ void ES2(const Mesh &m, const vector<vec2> &U, const ReductionMatrix &M, vector<
 		x0.assign(x.begin(), x.end());
 		g0.assign(g.begin(), g.end());
 		//=======
-		constexpr double alpha = .2, beta = .5;
+		constexpr double alpha = .25, beta = .5;
 		double t = 1., gdx = 0.;
 		for(const int i : Range(x.size())) {
 			x[i] -= dx[i];
@@ -385,7 +387,7 @@ vector<vec2> reembed(const Mesh &m, const vector<vec2> &uv, const CutGraph &cg, 
 	vector<double> x;
 	LS.compact();
 	solve(LS, x, &cout);
-	ES(m, U, M, x);
+	ES2(m, U, M, x);
 
 	// Translate to uv
 	for(const int h : m.corners()) for(const int d : {0, 1}) {

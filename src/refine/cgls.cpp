@@ -77,17 +77,16 @@ void LeastSquareSystem::addRow(double rhs) {
 
 void LeastSquareSystem::compact() {
 	eps2 = 0.;
-	nnz = 0;
 	for(int i = 0; i < N(); ++i) {
 		if(P[i] <= 0.) { P[i] = 1.; continue; }
-		nnz += 2.*A[i].size()+1;
 		A[i].emplace_back(i, 1.);
 		P[i] = 1. / sqrt(P[i]);
 		b[i] *= P[i];
 		eps2 += b[i]*b[i];
 	}
 	eps2 *= eps*eps;
-	Msize = nnz;
+	nnz = 0;
+	Msize = 0;
 	for(int i = 0; i < N(); ++i) {
 		const double Pi = P[i];
 		sort(A[i].begin(), A[i].end());
@@ -97,11 +96,12 @@ void LeastSquareSystem::compact() {
 			a *= Pi*P[j];
 			A[j].emplace_back(i, a);
 		}
+		nnz += A[i].size();
 		Msize += (4 - (A[i].size()&3))&3;
 	}
 	clean();
-	Mcoeff = new(v4d::ALI) double[Msize];
-	Min = new(v4i::ALI) int[Msize];
+	Mcoeff = new(v4d::ALI) double[nnz+Msize];
+	Min = new(v4i::ALI) int[nnz+Msize];
 	off = new int[n+1];
 	off[0] = 0;
 	Msize = 0;
