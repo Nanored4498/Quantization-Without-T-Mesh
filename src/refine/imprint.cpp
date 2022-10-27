@@ -14,7 +14,7 @@ using namespace std;
 using Triangle = array<vec2, 3>;
 
 void clip_triangle_by_half_space(const Triangle &tri, const vec2 &O, const vec2 &n, vector<Triangle> &clipped) {
-	const double EPS = 1e-6;
+	constexpr double EPS = 1e-6, EPS_b = 1e-10;
 	bool in[3];
 	for(const int i : Range(3)) in[i] = ((O - tri[i]) * n > EPS);
 
@@ -29,9 +29,12 @@ void clip_triangle_by_half_space(const Triangle &tri, const vec2 &O, const vec2 
 	const vec2 P1 = (1. - c1) * tri[i] + c1 * tri[(i+1)%3];
 	const vec2 P2 = (1. - c2) * tri[i] + c2 * tri[(i+2)%3];
 
-	if(in[i]) return clipped.push_back({tri[i],P1,P2});
-	clipped.push_back({tri[(i+2)%3],P1,tri[(i+1)%3]});
-	clipped.push_back({P1,tri[(i+2)%3],P2});
+	if(in[i]) {
+		if(c1 > EPS_b && c2 > EPS_b) clipped.push_back({tri[i],P1,P2});
+		return;
+	}
+	if(c1 < 1.-EPS_b) clipped.push_back({tri[(i+2)%3],P1,tri[(i+1)%3]});
+	if(c2 < 1.-EPS_b && (c1 > EPS_b || c2 > EPS_b)) clipped.push_back({P1,tri[(i+2)%3],P2});
 }
 
 vector<Triangle> clip_triangle_by_triangle(const Triangle& tri0, const Triangle& tri1) {
@@ -107,7 +110,7 @@ vector<int> gather_all_overlapping_triangles(const Mesh &m, int f0, vector<vec2>
 }
 
 void reconnect(Mesh &m, vector<vec2> &uv) {
-	const double EPS = 4.e-6, EPS2 = EPS*EPS;
+	const double EPS = 5.e-6, EPS2 = EPS*EPS;
 
 	//====================
 	//== MERGE VERTICES ==
@@ -253,7 +256,7 @@ pair<Mesh, vector<vec2>> transfert_coarse_to_fine(const Mesh &fine, const vector
 						}) != m.hs(f).end();
 					}) != subset.end();
 				}) != Range(3).end()) continue;
-	
+
 				for(const int f : subset) {
 					const Triangle local_tri = { fuv[fine.h(f, 0)], fuv[fine.h(f, 1)], fuv[fine.h(f, 2)] };
 					for(const Triangle t : clip_triangle_by_triangle(local_tri, tri))
