@@ -47,10 +47,6 @@ vector<Triangle> clip_triangle_by_triangle(const Triangle& tri0, const Triangle&
 	return clipped[1];
 }
 
-bool triangle_triangle_intersect(const Triangle& tri0, const Triangle& tri1) {
-	return !clip_triangle_by_triangle(tri0, tri1).empty();
-}
-
 vec3 bary_coord(const Triangle &tri, const vec2 &P) {
 	vec3 C;
 	for(const int e : Range(3)) {
@@ -62,7 +58,6 @@ vec3 bary_coord(const Triangle &tri, const vec2 &P) {
 }
 
 vector<int> gather_all_overlapping_triangles(const Mesh &m, int f0, vector<vec2>& uv, const Triangle& tri) {
-	if(!triangle_triangle_intersect({ uv[m.h(f0, 0)], uv[m.h(f0, 1)], uv[m.h(f0, 2)] }, tri)) return {};
 	static vector<bool> visited;
 	if((int) visited.size() < m.nfacets()) visited.resize(m.nfacets(), false);
 	vector<int> faces;
@@ -72,11 +67,24 @@ vector<int> gather_all_overlapping_triangles(const Mesh &m, int f0, vector<vec2>
 	};
 	add(f0);
 	for(int ind = 0; ind < (int) faces.size(); ++ind) {
-		for(const int h : m.hs(faces[ind])) {
+		const int f = faces[ind];
+		const vector<Triangle> ts = clip_triangle_by_triangle({ uv[m.h(f, 0)], uv[m.h(f, 1)], uv[m.h(f, 2)] }, tri);
+		for(const int h : m.hs(f)) {
 			const int opp = m.opp(h);
 			if(opp == -1) continue;
 			if(visited[m.f(opp)]) continue;
 			const vec2 ref = uv[m.next(h)] - uv[h];
+			const vec2 nref = vec2(ref).normalize().rotate90(1);
+			bool parallel = false;
+			for(const Triangle &t : ts) {
+				int on_edge = 0;
+				for(const vec2 &p : t) if(abs((p-uv[h])*nref) < 1e-6) ++on_edge;
+				if(on_edge >= 2) {
+					parallel = true;
+					break;
+				}
+			}
+			if(!parallel) continue;
 			vec2 ref2 = uv[m.next(opp)] - uv[opp];
 			int best_rot = 0;
 			double best_dist = numeric_limits<double>::max();
@@ -91,7 +99,7 @@ vector<int> gather_all_overlapping_triangles(const Mesh &m, int f0, vector<vec2>
 			for(const int e : {opp, m.next(opp), m.prev(opp)}) uv[e].rotate90(best_rot);
 			const vec2 t = .5 * ((uv[h]+uv[m.next(h)]) - (uv[opp]+uv[m.next(opp)]));
 			for(const int e : {opp, m.next(opp), m.prev(opp)}) uv[e] += t;
-			if(triangle_triangle_intersect({ uv[opp], uv[m.next(opp)], uv[m.prev(opp)] }, tri)) add(m.f(opp));
+			add(m.f(opp));
 		}
 	}
 	for(const int f : faces) visited[f] = false;
