@@ -91,7 +91,7 @@ void ES(const Mesh &m, const vector<vec2> &U, const ReductionMatrix &M, vector<d
 			const double detJ = J.det();
 			const double detJ2 = detJ*detJ;
 			const double eabs_detJ = sqrt(eps2 + detJ2);
-			const double khi = .5 * (detJ2 > 0. ? detJ + eabs_detJ : eps2 / (eabs_detJ - detJ));
+			const double khi = .5 * (detJ > 0. ? detJ + eabs_detJ : eps2 / (eabs_detJ - detJ));
 			F += areas[f] * (J.norm2() + C * (detJ2 + B)) / khi;
 		}
 		return F;
@@ -114,7 +114,7 @@ void ES(const Mesh &m, const vector<vec2> &U, const ReductionMatrix &M, vector<d
 			const double detJ = J.det();
 			const double detJ2 = detJ*detJ;
 			const double eabs_detJ = sqrt(eps2 + detJ2);
-			const double khi = .5 * (detJ2 > 0. ? detJ + eabs_detJ : eps2 / (eabs_detJ - detJ));
+			const double khi = .5 * (detJ > 0. ? detJ + eabs_detJ : eps2 / (eabs_detJ - detJ));
 			const double F_num = J.norm2() + C * (detJ2 + B);
 			const double area = areas[f];
 			F += area * F_num / khi;
@@ -190,7 +190,7 @@ void ES2(const Mesh &m, const vector<vec2> &U, const ReductionMatrix &M, vector<
 			const double detJ = J.det();
 			const double detJ2 = detJ*detJ;
 			const double eabs_detJ = sqrt(eps2 + detJ2);
-			const double khi = .5 * (detJ2 > 0. ? detJ + eabs_detJ : eps2 / (eabs_detJ - detJ));
+			const double khi = .5 * (detJ > 0. ? detJ + eabs_detJ : eps2 / (eabs_detJ - detJ));
 			F += areas[f] * (J.norm2() + C * (detJ2 + B)) / khi;
 		}
 		return F;
@@ -218,7 +218,7 @@ void ES2(const Mesh &m, const vector<vec2> &U, const ReductionMatrix &M, vector<
 			const double detJ = J.det();
 			const double detJ2 = detJ*detJ;
 			const double eabs_detJ = sqrt(eps2 + detJ2);
-			const double khi = .5 * (detJ2 > 0. ? detJ + eabs_detJ : eps2 / (eabs_detJ - detJ));
+			const double khi = .5 * (detJ > 0. ? detJ + eabs_detJ : eps2 / (eabs_detJ - detJ));
 			const double F_num = J.norm2() + C * (detJ2 + B);
 			const double area = areas[f];
 			F += area * F_num / khi;

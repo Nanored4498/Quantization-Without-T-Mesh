@@ -280,7 +280,7 @@ pair<Mesh, vector<vec2>> transfert_coarse_to_fine(const Mesh &fine, const vector
 			}
 			if(done_with_fc) break;
 		}
-		if(!done_with_fc) cerr << "[Inprinting]: Failed to inprint coarse facet " << fc << endl; 
+		if(!done_with_fc) cerr << "[Inprinting]: Failed to inprint coarse facet " << fc << endl;
 	}
 
 	m.h2v.resize(m.nverts());
