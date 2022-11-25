@@ -6,6 +6,8 @@
 
 #include "cgls.h"
 
+#include <array>
+
 using namespace std;
 
 //======================
@@ -412,7 +414,7 @@ void ReductionMatrix::sub(Row &e, uint32_t ref) {
 		else {
 			sub(_rows[i], refSize[i]);
 			refSize[i] -= ref;
-			transform(_rows[i].begin(), _rows[i].end(), back_inserter(new_e), [&](const Row::value_type &c) {
+			transform(_rows[i].begin(), _rows[i].end(), back_inserter(new_e), [a=a](const Row::value_type &c) {
 				return Row::value_type{c.first, a*c.second};
 			});
 		}

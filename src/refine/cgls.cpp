@@ -66,7 +66,7 @@ void LeastSquareSystem::addRow(double rhs) {
 				P[i] += a;
 				continue;
 			}
-			const auto it = find_if(A[i].begin(), A[i].end(), [&](const auto &c){ return c.first == j; });
+			const auto it = find_if(A[i].begin(), A[i].end(), [j=j](const auto &c){ return c.first == j; });
 			if(it == A[i].end()) A[i].emplace_back(j, a);
 			else it->second += a;
 		}
@@ -136,7 +136,6 @@ void solve(const LinearSystem &LS, vector<double> &x0, std::ostream* out_stream)
 	if((int) x0.size() < n) { x0.reserve(n2); x0.resize(n, 0.); }
 	LS.preProcess(x0);
 
-	const auto [Mcoeff, Min, off, b] = LS.Mb();
 	double *x = ((uintptr_t)x0.data()%(size_t)v4d::ALI) || ((int) x0.capacity() < n2) ? new(v4d::ALI) double[n2] : x0.data();
 	double *r = new(v4d::ALI) double[n2];
 	double *d = new(v4d::ALI) double[n2];
@@ -172,8 +171,9 @@ void solve(const LinearSystem &LS, vector<double> &x0, std::ostream* out_stream)
 	const auto synchro = [&](int &local_step) { synchrof(local_step, [](){}); };
 
 	const auto work = [&](const int t) {
-		const int R0 = t == 0 ? 0 : lower_bound(off, off+n+1, (t*(LS.MSize()+3*n))/NT, [&](const int &a, const int b) { return a + 3*(&a-off) < b; }) - off;
-		const int R1 = t == NT-1 ? n : lower_bound(off, off+n+1, ((t+1)*(LS.MSize()+3*n))/NT, [&](const int &a, const int b) { return a + 3*(&a-off) < b; }) - off;
+		const auto [Mcoeff, Min, off, b] = LS.Mb();
+		const int R0 = t == 0 ? 0 : lower_bound(off, off+n+1, (t*(LS.MSize()+3*n))/NT, [off=off](const int &a, const int b) { return a + 3*(&a-off) < b; }) - off;
+		const int R1 = t == NT-1 ? n : lower_bound(off, off+n+1, ((t+1)*(LS.MSize()+3*n))/NT, [off=off](const int &a, const int b) { return a + 3*(&a-off) < b; }) - off;
 		const int B0 = ((t*n2)/NT) & (~(0b11));
 		const int B1 = (((t+1)*n2)/NT) & (~(0b11));
 		double local_sum = 0.;
