@@ -10,4 +10,4 @@
 
 void makeDelaunay(Mesh &m, CutGraph &cg, std::vector<vec2> &uv, std::vector<bool> &feature, SparseMatrix &D);
 
-bool collapse(Mesh &m, CutGraph &cg, std::vector<vec2> &uv, std::vector<bool> &feature, SparseMatrix &D);
+bool collapse(Mesh &m, CutGraph &cg, std::vector<vec2> &uv, std::vector<bool> &feature, SparseMatrix &D, std::vector<int> &c2f);

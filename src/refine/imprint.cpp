@@ -228,13 +228,8 @@ void reconnect(Mesh &m, vector<vec2> &uv) {
 }
 
 pair<Mesh, vector<vec2>> transfert_coarse_to_fine(const Mesh &fine, const vector<vec2> &f_uv,
-													const Mesh &coarse, const vector<vec2> &c_uv, const vector<vec2> &c_uv2) {
-	vector<int> c2f(coarse.nverts(), 0);
-	for(const int vc : coarse.verts()) 
-		for(const int vf : fine.verts()) 
-			if((fine.points[vf] - coarse.points[vc]).norm2() < (fine.points[c2f[vc]] - coarse.points[vc]).norm2())
-				c2f[vc] = vf;
-
+													const Mesh &coarse, const vector<vec2> &c_uv, const vector<vec2> &c_uv2,
+													const vector<int> &c2f) {
 	Mesh m;
 	vector<vec2> uv, fuv = f_uv;
 	for(const int fc : coarse.facets()) {

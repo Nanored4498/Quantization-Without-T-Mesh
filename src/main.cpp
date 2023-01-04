@@ -7,6 +7,7 @@
 #include "refine/imprint.h"
 #include "refine/reembed.h"
 #include <fstream>
+#include <numeric>
 
 using namespace std;
 
@@ -84,8 +85,9 @@ int main(int argc, const char* argv[]) {
 
 	// Decimation
 	SparseMatrix D;
+	vector<int> c2f(m.nverts()); iota(c2f.begin(), c2f.end(), 0);
 	if(!matrix_name.empty() || output == REEMBED) D.setIdentity(2*m.ncorners());
-	do { makeDelaunay(m, cg, seamless, feature, D); } while(collapse(m, cg, seamless, feature, D));
+	do { makeDelaunay(m, cg, seamless, feature, D); } while(collapse(m, cg, seamless, feature, D, c2f));
 	cerr << "DECIMATION: \t" << m.nverts() << " verts \t" << m.nfacets() << " facets" << endl; 
 	if(!matrix_name.empty()) {
 		ofstream dfile(matrix_name);
@@ -106,7 +108,7 @@ int main(int argc, const char* argv[]) {
 		break;
 	case IMPRINT: {
 		cerr << "IMPRINTING..." << endl;
-		const auto [fineQ, uvQ] = transfert_coarse_to_fine(fine, f_uv, m, seamless, quv);
+		const auto [fineQ, uvQ] = transfert_coarse_to_fine(fine, f_uv, m, seamless, quv, c2f);
 		writeObj(out_name, fineQ, uvQ);
 		break;
 	} case REEMBED: {

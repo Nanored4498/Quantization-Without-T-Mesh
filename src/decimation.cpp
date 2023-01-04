@@ -108,7 +108,7 @@ void makeDelaunay(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature
 	}
 }
 
-bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature, SparseMatrix &D) {
+bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature, SparseMatrix &D, vector<int> &c2f) {
 	vector<bool> to_kill_v(m.nverts(), false);
 	vector<bool> to_kill_f(m.nfacets(), false);
 	vector<double> score(m.ncorners(), 0);
@@ -317,6 +317,7 @@ bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature, Sp
 	for(const int v : m.verts()) if(!to_kill_v[v]) {
 		m.points[nv] = m.points[v];
 		cg.valence[nv] = cg.valence[v];
+		c2f[nv] = c2f[v];
 		old2new[v] = nv++; 
 	}
 	for(const int f : m.facets()) if(!to_kill_f[f]) {
