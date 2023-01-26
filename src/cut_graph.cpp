@@ -1,3 +1,7 @@
+// Copyright (C) 2022, Coudert--Osmont Yoann
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// See <https://www.gnu.org/licenses/>
+
 #include "cut_graph.h"
 
 #include <queue>
@@ -69,4 +73,18 @@ CutGraph compute_cut_graph(const Mesh &m, vector<vec2> &uv) {
 		setZero(m.opp(h));
 	}
 	return cg;
+}
+
+vec2b CutGraph::getHas2BeInt(const vector<vec2> &uv, const std::vector<bool> &feature, int v) const {
+	if(isSingularity(v)) return {true, true};
+	vec2b c(false, false);
+	int dim =  0;
+	for(const int h : m.one_ring(v)) {
+		for(const int h : {h, m.prev(h)}) if(feature[h]) {
+			const vec2 a = uv[m.next(h)] - uv[h];
+			c[dim ^ int(abs(a.y) < abs(a.x))] = true;
+		}
+		dim ^= jump[m.prev(h)]&1;
+	}
+	return c;
 }

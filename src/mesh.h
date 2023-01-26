@@ -1,3 +1,7 @@
+// Copyright (C) 2022, Coudert--Osmont Yoann
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// See <https://www.gnu.org/licenses/>
+
 #pragma once
 
 #include "vec.h"
@@ -10,7 +14,7 @@ struct Range {
 	const int a, b;
 	inline Range(int a, int b): a(a), b(b) {}
 	inline Range(int b): a(0), b(b) {}
-	struct iterator : std::iterator<std::forward_iterator_tag, int> {
+	struct iterator {
 		int i;
 		inline iterator(int i): i(i) {}
 		inline iterator& operator++() { ++i; return *this; }
@@ -19,6 +23,9 @@ struct Range {
 	};
 	inline iterator begin() const { return {a}; }
 	inline iterator end  () const { return {b}; }
+};
+template<> struct std::iterator_traits<Range::iterator> {
+	using iterator_category = std::forward_iterator_tag;
 };
 
 struct Mesh {
@@ -50,7 +57,7 @@ struct Mesh {
 		const Mesh *m;
 		const int h0;
 		OneRing(const Mesh *m, int v): m(m), h0(m->_v2h[v]) {}
-		struct iterator : std::iterator<std::forward_iterator_tag, int> {
+		struct iterator {
 			const Mesh *m;
 			int h;
 			inline iterator(): m(nullptr), h(-1) {}
@@ -79,6 +86,9 @@ struct Mesh {
 
 private:
 	std::vector<int> _opp, _v2h;
+};
+template<> struct std::iterator_traits<Mesh::OneRing::iterator> {
+	using iterator_category = std::forward_iterator_tag;
 };
 
 std::tuple<Mesh, std::vector<vec2>, std::vector<bool>> readObj(const std::string filename);

@@ -1,4 +1,9 @@
-#include "mesh.h"
+// Copyright (C) 2022, Coudert--Osmont Yoann
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// See <https://www.gnu.org/licenses/>
+
+#include "refine/imprint.h"
+
 #include <array>
 #include <numeric>
 #include <map>
@@ -8,42 +13,41 @@ using namespace std;
 
 using Triangle = array<vec2, 3>;
 
-vector<Triangle> clip_triangle_by_half_space(const Triangle &tri, const vec2 &O, const vec2 &n) {
-	const double EPS = 1e-6;
+void clip_triangle_by_half_space(const Triangle &tri, const vec2 &O, const vec2 &n, vector<Triangle> &clipped) {
+	constexpr double EPS = 1e-6, EPS_b = 1e-10;
 	bool in[3];
 	for(const int i : Range(3)) in[i] = ((O - tri[i]) * n > EPS);
 
-	if(!in[0] && !in[1] && !in[2]) return {};
-	if(in[0] && in[1] && in[2])	return {tri};
+	if(!in[0] && !in[1] && !in[2]) return;
+	if(in[0] && in[1] && in[2])	return clipped.push_back(tri);
 
 	const int i = in[0] == in[1] ? 2 : (in[0] == in[2] ? 1 : 0);
 
 	const double dO0 = (O - tri[i]) * n;
-	const double c1 = dO0 / ((tri[(i+1)%3] - tri[i]) * n);
-	const double c2 = dO0 / ((tri[(i+2)%3] - tri[i]) * n);
+	const double c1 = clamp(dO0 / ((tri[(i+1)%3] - tri[i]) * n), 0., 1.);
+	const double c2 = clamp(dO0 / ((tri[(i+2)%3] - tri[i]) * n), 0., 1.);
 	const vec2 P1 = (1. - c1) * tri[i] + c1 * tri[(i+1)%3];
 	const vec2 P2 = (1. - c2) * tri[i] + c2 * tri[(i+2)%3];
 
-	if(in[i]) return { {tri[i],P1,P2 } };
-	else return { {tri[(i+2)%3],P1,tri[(i+1)%3]}, {P1,tri[(i+2)%3],P2} };
+	if(in[i]) {
+		if(c1 > EPS_b && c2 > EPS_b) clipped.push_back({tri[i],P1,P2});
+		return;
+	}
+	if(c1 < 1.-EPS_b) clipped.push_back({tri[(i+2)%3],P1,tri[(i+1)%3]});
+	if(c2 < 1.-EPS_b && (c1 > EPS_b || c2 > EPS_b)) clipped.push_back({P1,tri[(i+2)%3],P2});
 }
 
 vector<Triangle> clip_triangle_by_triangle(const Triangle& tri0, const Triangle& tri1) {
-	array<vector<Triangle>, 4> clipped;
-	clipped[0] = { tri0 };
+	vector<Triangle> clipped[2];
+	clipped[1] = { tri0 };
 	for(const int i : Range(3)) {
 		const vec2 P = tri1[i];
 		const vec2 n = (tri1[(i + 1) % 3] - P).rotate90(3);
-		for(const Triangle &tr : clipped[i]) {
-			const vector<Triangle> ctr = clip_triangle_by_half_space(tr, P, n);
-			clipped[i+1].insert(clipped[i+1].end(), ctr.begin(), ctr.end());
-		}
+		swap(clipped[0], clipped[1]);
+		clipped[1].clear();
+		for(const Triangle &tr : clipped[0]) clip_triangle_by_half_space(tr, P, n, clipped[1]);
 	}
-	return clipped[3];
-}
-
-bool triangle_triangle_intersect(const Triangle& tri0, const Triangle& tri1) {
-	return !clip_triangle_by_triangle(tri0, tri1).empty();
+	return clipped[1];
 }
 
 vec3 bary_coord(const Triangle &tri, const vec2 &P) {
@@ -51,13 +55,12 @@ vec3 bary_coord(const Triangle &tri, const vec2 &P) {
 	for(const int e : Range(3)) {
 		const vec2 u = tri[(e+1)%3] - P;
 		const vec2 v = tri[(e+2)%3] - P;
-		C[e] = u.x*v.y - u.y*v.x;
+		C[e] = max(1e-30, u.x*v.y - u.y*v.x);
 	}
 	return C /= (C[0]+C[1]+C[2]);
 }
 
 vector<int> gather_all_overlapping_triangles(const Mesh &m, int f0, vector<vec2>& uv, const Triangle& tri) {
-	if(!triangle_triangle_intersect({ uv[m.h(f0, 0)], uv[m.h(f0, 1)], uv[m.h(f0, 2)] }, tri)) return {};
 	static vector<bool> visited;
 	if((int) visited.size() < m.nfacets()) visited.resize(m.nfacets(), false);
 	vector<int> faces;
@@ -67,11 +70,24 @@ vector<int> gather_all_overlapping_triangles(const Mesh &m, int f0, vector<vec2>
 	};
 	add(f0);
 	for(int ind = 0; ind < (int) faces.size(); ++ind) {
-		for(const int h : m.hs(faces[ind])) {
+		const int f = faces[ind];
+		const vector<Triangle> ts = clip_triangle_by_triangle({ uv[m.h(f, 0)], uv[m.h(f, 1)], uv[m.h(f, 2)] }, tri);
+		for(const int h : m.hs(f)) {
 			const int opp = m.opp(h);
 			if(opp == -1) continue;
 			if(visited[m.f(opp)]) continue;
 			const vec2 ref = uv[m.next(h)] - uv[h];
+			const vec2 nref = vec2(ref).normalize().rotate90(1);
+			bool parallel = false;
+			for(const Triangle &t : ts) {
+				int on_edge = 0;
+				for(const vec2 &p : t) if(abs((p-uv[h])*nref) < 1e-6) ++on_edge;
+				if(on_edge >= 2) {
+					parallel = true;
+					break;
+				}
+			}
+			if(!parallel) continue;
 			vec2 ref2 = uv[m.next(opp)] - uv[opp];
 			int best_rot = 0;
 			double best_dist = numeric_limits<double>::max();
@@ -84,17 +100,22 @@ vector<int> gather_all_overlapping_triangles(const Mesh &m, int f0, vector<vec2>
 				ref2.rotate90(1);
 			}
 			for(const int e : {opp, m.next(opp), m.prev(opp)}) uv[e].rotate90(best_rot);
-			const vec2 t = uv[h] - uv[m.next(opp)];
+			const vec2 t = .5 * ((uv[h]+uv[m.next(h)]) - (uv[opp]+uv[m.next(opp)]));
 			for(const int e : {opp, m.next(opp), m.prev(opp)}) uv[e] += t;
-			if(triangle_triangle_intersect({ uv[opp], uv[m.next(opp)], uv[m.prev(opp)] }, tri)) add(m.f(opp));
+			add(m.f(opp));
 		}
 	}
 	for(const int f : faces) visited[f] = false;
 	return faces;
 }
 
-void reconnect(Mesh &m) {
-	const double EPS = 2.e-6, EPS2 = EPS*EPS;
+void reconnect(Mesh &m, vector<vec2> &uv) {
+	const double EPS = 5.e-6, EPS2 = EPS*EPS;
+
+	//====================
+	//== MERGE VERTICES ==
+	//====================
+
 	vector<int> g(m.nverts(), -1);
 	const auto comp = [](const vec3 &a, const vec3 &b) {
 		return make_tuple(a.x, a.y, a.z) < make_tuple(b.x, b.y, b.z);
@@ -134,22 +155,87 @@ void reconnect(Mesh &m) {
 	}
 	for(const auto [p, v] : ps) m.points[g[v]] = p;
 	m.points.resize(nv);
+
+	//===============================
+	//== REMOVE DEGENERATED FACETS ==
+	//===============================
+
+	for(int f = 0; f < m.nfacets(); ++f) {
+		if(m.v(f, 0) == m.v(f, 1) || m.v(f, 0) == m.v(f, 2) || m.v(f, 1) == m.v(f, 2)) {
+			for(const int i : Range(3)) {
+				m.h2v[3*f+i] = m.h2v[m.ncorners()-3+i];
+				uv[3*f+i] = uv[m.ncorners()-3+i];
+			}
+			m.h2v.resize(m.h2v.size()-3);
+			uv.resize(uv.size()-3);
+			--f;
+		}
+	}
+
+	//=================================
+	//== ADD VERTICES FOR CONNECTION ==
+	//=================================
+
+	vector<int> hs;
+	for(int step = 0; step < 4; ++step) {
+		hs.resize(m.ncorners());
+		iota(hs.begin(), hs.end(), 0);
+		sort(hs.begin(), hs.end(), [&](int h, int h2) { return m.h2v[h] < m.h2v[h2]; });
+		for(int i = 0; i < (int)hs.size();) {
+			const int i0 = i;
+			while(i < (int)hs.size() && m.h2v[hs[i]] == m.h2v[hs[i0]]) ++i;
+			const int i1 = i;
+			for(i = i0; i < i1; ++i) {
+				const int h = hs[i];
+				const int v = m.from(h);
+				const int v2 = m.to(h);
+				bool has_opposite = false;
+				for(int j = i0; j < i1; ++j)
+					has_opposite |= m.from(m.prev(hs[j])) == v2;
+				if(has_opposite) continue;
+				vec3 eh = m.geom(h);
+				const double neh = eh.norm();
+				eh /= neh;
+				for(int j = i0; j < i1; ++j) if(j != i) {
+					const int h2 = m.prev(hs[j]);
+					vec3 eh2 = m.geom(h2);
+					const double neh2 = eh2.norm();
+					eh2 /= neh2;
+					if(eh*eh2 > EPS2 - 1.) continue;
+					if(neh < neh2) {
+						m.points[v2] = .5*(m.points[v2] + m.points[v] - neh*eh2);
+						const double t = neh/neh2;
+						m.h2v.push_back(m.h2v[h2]); uv.push_back(uv[h2]);
+						m.h2v[h2] = v2;
+						uv[h2] = (1.-t)*uv[m.next(h2)] + t*uv[h2];
+						m.h2v.push_back(v2); uv.push_back(uv[h2]);
+						m.h2v.push_back(m.h2v[m.prev(h2)]); uv.push_back(uv[m.prev(h2)]);
+					} else {
+						const int v3 = m.h2v[h2];
+						m.points[v3] = .5*(m.points[v3] + m.points[v] + neh2*eh);
+						const double t = neh2/neh;
+						m.h2v.push_back(v); uv.push_back(uv[h]);
+						m.h2v[h] = v3;
+						uv[h] = (1.-t)*uv[h] + t*uv[m.next(h)];
+						m.h2v.push_back(v3); uv.push_back(uv[h]);
+						m.h2v.push_back(m.h2v[m.prev(h)]); uv.push_back(uv[m.prev(h)]);
+					}
+					break;
+				}
+			}
+		}
+	}
 }
 
 pair<Mesh, vector<vec2>> transfert_coarse_to_fine(const Mesh &fine, const vector<vec2> &f_uv,
-													const Mesh &coarse, const vector<vec2> &c_uv, const vector<vec2> &c_uv2) {
-	vector<int> c2f(coarse.nverts(), 0);
-	for(const int vc : coarse.verts()) 
-		for(const int vf : fine.verts()) 
-			if((fine.points[vf] - coarse.points[vc]).norm2() < (fine.points[c2f[vc]] - coarse.points[vc]).norm2())
-				c2f[vc] = vf;
-
+													const Mesh &coarse, const vector<vec2> &c_uv, const vector<vec2> &c_uv2,
+													const vector<int> &c2f) {
 	Mesh m;
 	vector<vec2> uv, fuv = f_uv;
 	for(const int fc : coarse.facets()) {
 		const Triangle tri = { c_uv[coarse.h(fc, 0)], c_uv[coarse.h(fc, 1)], c_uv[coarse.h(fc, 2)] };
 		bool done_with_fc = false;
-		for(const int h : fine.one_ring(c2f[coarse.from(coarse.h(fc, 0))])) {
+		for(const int h : fine.one_ring(c2f[coarse.v(fc, 0)])) {
 			for([[maybe_unused]] const int rot : Range(4)) {
 				// apply rot and translation
 				for(const int e : {h, fine.next(h), fine.prev(h)}) fuv[e].rotate90(1); 
@@ -161,11 +247,11 @@ pair<Mesh, vector<vec2>> transfert_coarse_to_fine(const Mesh &fine, const vector
 				if(find_if_not(Range(3).begin(), Range(3).end(), [&](const int i) {
 					return find_if(subset.begin(), subset.end(), [&](const int f) {
 						return find_if(m.hs(f).begin(), m.hs(f).end(), [&](const int e) {
-							return c2f[coarse.from(coarse.h(fc, i))] == fine.from(e) && (tri[i] - fuv[e]).norm2() < 1e-10;
+							return c2f[coarse.v(fc, i)] == fine.from(e) && (tri[i] - fuv[e]).norm2() < 1e-10;
 						}) != m.hs(f).end();
 					}) != subset.end();
 				}) != Range(3).end()) continue;
-	
+
 				for(const int f : subset) {
 					const Triangle local_tri = { fuv[fine.h(f, 0)], fuv[fine.h(f, 1)], fuv[fine.h(f, 2)] };
 					for(const Triangle t : clip_triangle_by_triangle(local_tri, tri))
@@ -189,11 +275,11 @@ pair<Mesh, vector<vec2>> transfert_coarse_to_fine(const Mesh &fine, const vector
 			}
 			if(done_with_fc) break;
 		}
-		if(!done_with_fc) cerr << "[Inprinting]: Failed to inprint coarse facet " << fc << endl; 
+		if(!done_with_fc) cerr << "[Inprinting]: Failed to inprint coarse facet " << fc << endl;
 	}
 
 	m.h2v.resize(m.nverts());
 	iota(m.h2v.begin(), m.h2v.end(), 0);
-	reconnect(m);
+	reconnect(m, uv);
 	return make_pair(move(m), move(uv));
 }

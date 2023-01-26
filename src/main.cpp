@@ -1,8 +1,14 @@
+// Copyright (C) 2022, Coudert--Osmont Yoann
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// See <https://www.gnu.org/licenses/>
+
 #include "decimation.h"
 #include "quantization.h"
-#include "inprint.h"
-#include <fstream>
+#include "refine/imprint.h"
+#include "refine/reembed.h"
 #include <chrono>
+#include <fstream>
+#include <numeric>
 
 using namespace std;
 
@@ -12,10 +18,17 @@ void help(const char* prog) {
 	cerr << "\t-c: for coarse quantization" << endl;
 	cerr << "\t-d `matrix file path`: output the matrix in the file given in parameter if `scale` is a numeric value. Otherwhise if `scale` is \"a\", an automatic scale value is computed." << endl;
 	cerr << "\t-h: show this help." << endl;
-	cerr << "\t-i: inprint the quantized map in the original mesh." << endl;
+	cerr << "\t-i: imprint the quantized map in the original mesh." << endl;
+	cerr << "\t-r: re-embed the quantized map in the original mesh." << endl;
 	cerr << "\t-o: `ouput path`: change the file in which the output will be written. Default is \"out.obj\"." << endl;
 	cerr << "\t-s: `scale`: scale the input seamless map by `scale` if `scale` is a numeric value. Otherwhise if `scale` is \"a\", an automatic scale value is computed." << endl;
 }
+
+enum OUTPUT {
+	DECIMATED,
+	IMPRINT,
+	REEMBED
+};
 
 int main(int argc, const char* argv[]) {
 	// Read arguments
@@ -25,7 +38,7 @@ int main(int argc, const char* argv[]) {
 		return 1;
 	}
 	double scale = 1.;
-	bool inprint = false;
+	OUTPUT output = DECIMATED;
 	bool coarse_energy = false;
 	string out_name = "out.obj";
 	string matrix_name = "";
@@ -36,7 +49,8 @@ int main(int argc, const char* argv[]) {
 		} else if(string(argv[i]) == "-h") {
 			help(argv[0]);
 			return 0;
-		} else if(string(argv[i]) == "-i") inprint = true;
+		} else if(string(argv[i]) == "-i") output = IMPRINT;
+		else if(string(argv[i]) == "-r") output = REEMBED;
 		else if(string(argv[i]) == "-o") out_name = argv[++i];
 		else if(string(argv[i]) == "-c") coarse_energy = true;
 		else if(string(argv[i]) == "-d") matrix_name = argv[++i];
@@ -65,16 +79,22 @@ int main(int argc, const char* argv[]) {
 
 	// Get cut graph
 	CutGraph cg = compute_cut_graph(m, seamless);
+
+	// Save initial mesh
 	const Mesh fine = m;
 	const vector<vec2> f_uv = seamless;
+	const vector<bool> f_feature = feature;
+	const CutGraph f_cg = cg;
+
 	int num_singularities = 0; for(const int v : m.verts()) num_singularities += cg.isSingularity(v);
 	cerr << "NUM SINGULARITIES: " << num_singularities << endl;
 
 	// Decimation
 	SparseMatrix D;
-	if(!matrix_name.empty()) D.setIdentity(2*m.ncorners());
+	vector<int> c2f(m.nverts()); iota(c2f.begin(), c2f.end(), 0);
+	if(!matrix_name.empty() || output == REEMBED) D.setIdentity(2*m.ncorners());
 	const auto decimation_start = chrono::high_resolution_clock::now();
-	do { makeDelaunay(m, cg, seamless, feature, D); } while(collapse(m, cg, seamless, feature, D));
+	do { makeDelaunay(m, cg, seamless, feature, D); } while(collapse(m, cg, seamless, feature, D, c2f));
 	const auto decimation_end = chrono::high_resolution_clock::now();
 	cout << "DECIMATION: \t" << m.nverts() << " verts \t" << m.nfacets() << " facets" << endl;
 	if(!matrix_name.empty()) {
@@ -104,12 +124,23 @@ int main(int argc, const char* argv[]) {
 	cerr << "QUANTIZATION TIME: " << (quantization_end - quantization_start).count() << endl;
 	const vector<vec2> quv(quv0.begin(), quv0.end());
 
-	// Inprinting
-	if(inprint) {
-		cout << "INPRINTING..." << endl;
-		auto [fineQ, uvQ] = transfert_coarse_to_fine(fine, f_uv, m, seamless, quv);
+	// Output
+	switch(output) {
+	case DECIMATED:
+		writeObj(out_name, m, quv, feature);
+		break;
+	case IMPRINT: {
+		cerr << "IMPRINTING..." << endl;
+		const auto [fineQ, uvQ] = transfert_coarse_to_fine(fine, f_uv, m, seamless, quv, c2f);
 		writeObj(out_name, fineQ, uvQ);
-	} else writeObj(out_name, m, quv, feature);
+		break;
+	} case REEMBED: {
+		cerr << "RE-EMBEDING..." << endl;
+		const vector<vec2> U = reembed(fine, f_uv, f_cg, f_feature, m, quv, cg, feature, D);
+		writeObj(out_name, fine, U, f_feature);
+		break;
+	}
+	}
 
 	return 0;
 }

@@ -1,3 +1,7 @@
+// Copyright (C) 2022, Coudert--Osmont Yoann
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// See <https://www.gnu.org/licenses/>
+
 #include "decimation.h"
 
 #include <algorithm>
@@ -7,56 +11,6 @@
 #include <cassert>
 
 using namespace std;
-
-//=======================
-// SPARSE MATRIX ALGEBRA
-//=======================
-
-SparseMatrix::Row& SparseMatrix::Row::operator+=(const Row &r) {
-	SparseMatrix::Row s; s.reserve(size() + r.size());
-	auto i = cbegin(), j = r.begin();
-	while(i != cend() && j != r.end()) {
-		if(i->first < j->first) s.push_back(*(i++));
-		else if(i->first > j->first) s.push_back(*(j++));
-		else {
-			const int v = i->second + j->second;
-			if(v) s.emplace_back(i->first, v);
-			++i; ++j;
-		}
-	}
-	s.insert(s.end(), i, cend());
-	*this = move(s);
-	this->insert(end(), j, r.end());
-	return *this;
-}
-
-SparseMatrix::Row& SparseMatrix::Row::operator-=(const SparseMatrix::Row &r) {
-	Row s; s.reserve(size() + r.size());
-	auto i = cbegin(), j = r.begin();
-	while(i != cend() && j != r.end()) {
-		if(i->first < j->first) s.push_back(*(i++));
-		else if(i->first > j->first) s.emplace_back(move(neg(*(j++))));
-		else {
-			const int v = i->second - j->second;
-			if(v) s.emplace_back(i->first, v);
-			++i; ++j;
-		}
-	}
-	s.insert(s.end(), i, cend());
-	*this = move(s);
-	std::transform(j, r.end(), std::back_inserter(*this), neg);
-	return *this;
-}
-
-SparseMatrix::Row SparseMatrix::Row::operator-() const {
-	SparseMatrix::Row r(size());
-	std::transform(begin(), end(), r.begin(), neg);
-	return r;
-}
-
-//=======================
-// DECIMAMTION STEPS
-//=======================
 
 void makeDelaunay(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature, SparseMatrix &D) {
 	// Create a queue containing all haf-edges
@@ -125,8 +79,8 @@ void makeDelaunay(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature
 		const vec2 aUV = uv[h];  const auto aMat = getVec2Row(h);
 		const vec2 bUV = uv[nh]; const auto bMat = getVec2Row(nh);
 		const vec2 cUV = uv[ph]; const auto cMat = getVec2Row(ph);
-		const vec2 dUV = (uv[ph2] -= uv[h2]).rotate90(j) += bUV;
-		const auto dMat = (getVec2Row(ph2) -= getVec2Row(h2)).rotate90(j) += bMat;
+		const vec2 dUV = (uv[ph2] - uv[h2]).rotate90(j) + bUV;
+		const auto dMat = (getVec2Row(ph2) - getVec2Row(h2)).rotate90(j) + bMat;
 
 		// Flip and update uvs and jumps
 		#define FLIP_UPDATE(_h_, _v_) m.h2v[_h_] = _v_; uv[_h_] = _v_##UV; if(!D.empty()) { D.getRow(2*_h_) = _v_##Mat.x; D.getRow(2*_h_+1) = _v_##Mat.y; }
@@ -154,7 +108,7 @@ void makeDelaunay(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature
 	}
 }
 
-bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature, SparseMatrix &D) {
+bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature, SparseMatrix &D, vector<int> &c2f) {
 	vector<bool> to_kill_v(m.nverts(), false);
 	vector<bool> to_kill_f(m.nfacets(), false);
 	vector<double> score(m.ncorners(), 0);
@@ -227,7 +181,7 @@ bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature, Sp
 		}
 		for(const auto &[e, u, j] : old) { uv[e] = u; cg.jump[e] = j; if(const int oe = m.opp(e); oe != -1) cg.jump[oe] = (4-j)%4; }
 		// The new ring can't be empty and new triangles can't be inverted
-		if(nma == std::numeric_limits<double>::max() || (nma < 2e-2 && minArea[v] > nma)) return INF;
+		if(nma == std::numeric_limits<double>::max() || (nma < 1.e-2 && minArea[v] > nma)) return INF;
 		// Highest priotity to small edges
 		const double n2 = (uv[m.next(h)] - uv[h]).norm2();
 		if(n2 < 1.5) return n2;
@@ -363,6 +317,7 @@ bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature, Sp
 	for(const int v : m.verts()) if(!to_kill_v[v]) {
 		m.points[nv] = m.points[v];
 		cg.valence[nv] = cg.valence[v];
+		c2f[nv] = c2f[v];
 		old2new[v] = nv++; 
 	}
 	for(const int f : m.facets()) if(!to_kill_f[f]) {

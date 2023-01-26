@@ -1,9 +1,15 @@
+// Copyright (C) 2022, Coudert--Osmont Yoann
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// See <https://www.gnu.org/licenses/>
+
 #include "quantization.h"
 
 #include <algorithm>
 #include <random>
 #include <queue>
 #include <cassert>
+#include <numeric>
+#include <functional>
 
 using namespace std;
 typedef long long ll;
@@ -294,7 +300,6 @@ vector<vec2i> quantize(const Mesh &m, const CutGraph &cg, const vector<vec2> &uv
 	}
 	cout << "Scale: " << scale0 << endl;
 	cerr << "SCALE: " << scale0 << endl;
-	// exit(0);
 
 	// Check features
 	for(const int h : m.corners()) for(const int d : Range(2)) if(has2BeNull[h][d]) assert(quv[h][d] == 0);
@@ -304,21 +309,25 @@ vector<vec2i> quantize(const Mesh &m, const CutGraph &cg, const vector<vec2> &uv
 	double E = getE();
 	cout << "Energy: " << E << endl;
 
+	int countBetter0 = 0, countBetter = 1;
+	const auto update = [&](int h) {
+		for(const int d : Range(4)) if(!has2BeNull[h][d&1])
+			if(applyPath(find_cycle(h, d), E)) {
+				cout << '\r' << E << "        ";
+				if(((++ countBetter)%100) == 0) cout << '\n';
+				#ifndef NDEBUG
+				cerr << flush;
+				#endif
+				return;
+			}
+	};
 	// random order for edges
-	vector<int> order;
-	order.reserve(8*m.nfacets());
-	for(const int h : m.corners()) for(const int d : Range(4)) if(!has2BeNull[h][d&1]) order.push_back((h<<2)|d);
-	int countBetter0 = -1, countBetter = 0;
+	vector<int> order(m.ncorners()); iota(order.begin(), order.end(), 0);
+	shuffle(order.begin(), order.end(), re);
 	while(countBetter0 < countBetter) {
 		countBetter0 = countBetter;
 		shuffle(order.begin(), order.end(), re);
-		for(const int hd : order) if(applyPath(find_cycle(hd>>2, hd&0b11), E)) {
-			cout << '\r' << E << "        ";
-			if(((++ countBetter)%100) == 0) cout << '\n';
-			#ifndef NDEBUG
-			cout << flush;
-			#endif
-		}
+		for(const int h : order) update(h);
 	}
 	if(countBetter%100 != 0) cout << endl;
 
