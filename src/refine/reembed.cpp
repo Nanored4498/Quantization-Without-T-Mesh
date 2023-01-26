@@ -285,6 +285,7 @@ void ES2(const Mesh &m, const vector<vec2> &U, const ReductionMatrix &M, vector<
 		if((step%10)==0 || step==1999 || (minDet > 0. && eps2 < 1e-15 && gdx/F < delta)) cerr << step << ": " << minDet << ' ' << sqrt(eps2) << ' ' << F << ' ' << gdx/F << ' ' << t << endl;
 		// cerr << step << ": " << minDet << ' ' << sqrt(eps2) << ' ' << F << ' ' << gdx/F << ' ' << t << endl;
 		if(minDet > 0. && eps2 < 1e-15 && gdx/F < delta) break;
+		if(gdx/F < 1e-14) eps2 = max(1e-16, eps2*.2);
 	}
 }
 

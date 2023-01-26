@@ -123,7 +123,7 @@ void solve(const LinearSystem &LS, vector<double> &x0, std::ostream* out_stream)
 	const int n = LS.N();
 	const int n2 = n&3 ? n+4-(n&3) : n;
 	chrono::high_resolution_clock::time_point t0;
-	ios::ios_base::fmtflags out_flags;
+	ios::ios_base::fmtflags out_flags {};
 	bool stdio_sync = true;
 	if(out_stream) {
 		stdio_sync = ios::sync_with_stdio(false);
@@ -137,9 +137,9 @@ void solve(const LinearSystem &LS, vector<double> &x0, std::ostream* out_stream)
 	LS.preProcess(x0);
 
 	double *x = ((uintptr_t)x0.data()%(size_t)v4d::ALI) || ((int) x0.capacity() < n2) ? new(v4d::ALI) double[n2] : x0.data();
-	double *r = new(v4d::ALI) double[n2];
-	double *d = new(v4d::ALI) double[n2];
-	double *h = new(v4d::ALI) double[n2];
+	double *r = new(v4d::ALI) double[3*n2];
+	double *d = r + n2;
+	double *h = d + n2;
 	if(x != x0.data()) copy_n(x0.begin(), n, x);
 	for(int i = n; i < n2; ++i) r[i] = h[i] = 0.;
     double curr_err = 0., alpha, beta;
@@ -245,8 +245,6 @@ void solve(const LinearSystem &LS, vector<double> &x0, std::ostream* out_stream)
 
 	if(x != x0.data()) delete[] x;
 	delete[] r;
-	delete[] d;
-	delete[] h;
 
 	if(out_stream) {
 		*out_stream << "Converged in " << k << " iterations and "

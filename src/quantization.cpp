@@ -82,6 +82,9 @@ vector<vec2i> quantize(const Mesh &m, const CutGraph &cg, const vector<vec2> &uv
 				const vec2 diff = coarsest ? vec2(quv[h2]) : quv[h2] - duv[h2];
 				const double dd = diff*addV[d];
 				weight[((4*h+d)<<1)+i] = dd > .5 ? vec3{0., 0., 1. / (.5 + dd)} : vec3{0., (1.5 - dd), 0.};
+				// weight[((4*h+d)<<1)+i] = dd >= 1. ? vec3{0., 0., 1. / (1. + dd)} :
+				// 					dd >= 0. ? vec3{0., m.ncorners() / (1. + dd), 0.}:
+				// 					vec3{0., 1. - dd, 0.};
 				add(h, d);
 				add(h2, d^2);
 				// double E = getEfacet(m.f(h));
@@ -188,6 +191,7 @@ vector<vec2i> quantize(const Mesh &m, const CutGraph &cg, const vector<vec2> &uv
 	};
 
 	// Init quantization
+	// /*
 	double scale0 = 1.;
 	while(true) {
 		for(const int h : m.corners()) {
@@ -262,6 +266,45 @@ vector<vec2i> quantize(const Mesh &m, const CutGraph &cg, const vector<vec2> &uv
 		}
 	}
 	cerr << "Scale: " << scale0 << endl;
+	// */
+	if(false) {
+	for(const int f : m.facets()) computeW(m.h(f, 0));
+	int invF = m.nfacets();
+	double E = getE();
+	const auto applyPath0 = [&](const vector<int> &path, int &invF, double &E)->bool {
+		if(path.empty()) return false;
+		for(const int ed : path) add(ed>>2, ed&3);
+		for(const int ed0 : path) if(getDet(ed0>>2) < 0) {
+			for(const int ed : path) add(ed>>2, (ed&3)^2);
+			return false;
+		}
+		int invF2 = 0;
+		for(const int f : m.facets()) if(getDet(m.h(f,0)) == 0) ++ invF2;
+		const double E2 = getE();
+		if(invF2 < invF || (invF2 == invF && E2 < E)) {
+			for(const int ed : path) computeW(ed>>2);
+			E = E2;
+			return true;
+		}
+		for(const int ed : path) add(ed>>2, (ed&3)^2);
+		return false;
+	};
+	while(true) {
+		bool updt = false;
+		for(const int f : m.facets()) if(getDet(m.h(f, 0)) == 0) {
+			for(const int h : m.hs(f)) for(const int d : Range(4)) if(getDet(m.h(f, 0)) == 0 && !has2BeNull[h][d&1] && applyPath0(find_cycle(h, d), invF, E)) {
+				cerr << invF << ' ' << E << endl;
+				updt = true;
+				break;
+			}
+		}
+		if(!updt) break;
+	}
+	for(const int f : m.facets()) if(getDet(m.h(f, 0)) == 0) {
+		cerr << "FAIL" << endl;
+		exit(1);
+	}
+	}
 
 	// Check features
 	for(const int h : m.corners()) for(const int d : Range(2)) if(has2BeNull[h][d]) assert(quv[h][d] == 0);
