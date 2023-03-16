@@ -32,7 +32,7 @@ vector<vec2i> quantize(const Mesh &m, const CutGraph &cg, const vector<vec2> &uv
 	vector<int> pred(bfsIdx.size());
 	vector<vec3> weight(8 * m.ncorners());
 	vector<vec3> bfsDist(4 * m.ncorners());
-	int bfsID = 0u;
+	int bfsID = 0;
 
 	// *****************
 	// Usefull functions
@@ -76,6 +76,7 @@ vector<vec2i> quantize(const Mesh &m, const CutGraph &cg, const vector<vec2> &uv
 
 	const auto computeW = [&](int h0)->void {
 		// const double E0 = getEfacet(m.f(h0));
+		const ll det0 = getDet(h0);
 		for(const int h : {h0, m.next(h0), m.prev(h0)}) {
 			// Check the update of det is valid
 			for(const auto [h2, i] : { vec2i{m.next(h), 0}, vec2i{m.prev(h), 1} }) for(const int d : Range(4)) {
@@ -90,7 +91,9 @@ vector<vec2i> quantize(const Mesh &m, const CutGraph &cg, const vector<vec2> &uv
 				// double E = getEfacet(m.f(h));
 				// if(E <= E0) weight[(4*h+d)<<1] = {0., 0., E/E0};
 				// else weight[(4*h+d)<<1] = {0., E/E0, 0.};
-				if(getDet(h) <= 0) ++ weight[((4*h+d)<<1)+i].x;
+				const ll det1 = getDet(h);
+				if(det0 <= 0 && det1 > det0) weight[((4*h+d)<<1)+i].x --;
+				else if(det1 < min(det0, 1LL)) weight[((4*h+d)<<1)+i].x += 100;
 				add(h2, d);
 				add(h, d^2);
 			}
@@ -121,14 +124,14 @@ vector<vec2i> quantize(const Mesh &m, const CutGraph &cg, const vector<vec2> &uv
 				const vec3 new_dist = dist + weight[(ed<<1)+i];
 				const int oe2 = m.opp(e2);
 				if(oe2 == -1) {
-					if(!Comp(new_dist, border_dist)) continue; // dist not lower
+					if(border_dist.x < -5. || !Comp(new_dist, border_dist)) continue; // dist not lower
 					pred[ed2] = ed;
 					border_dist = new_dist;
 					border_opp = ed2;
 					Q.emplace(new_dist, -1);
 				} else {
 					const int oed2 = getOp(oe2, d2);
-					if(bfsIdx[oed2] == bfsID && !Comp(new_dist, bfsDist[oed2])) continue; // dist not lower
+					if(bfsIdx[oed2] == bfsID && (bfsDist[oed2].x < -5. || !Comp(new_dist, bfsDist[oed2]))) continue; // dist not lower
 					pred[ed2] = ed;
 					bfsIdx[oed2] = bfsID;
 					bfsDist[oed2] = new_dist;
@@ -139,23 +142,30 @@ vector<vec2i> quantize(const Mesh &m, const CutGraph &cg, const vector<vec2> &uv
 		return -1;
 	};
 
-	const auto getPath = [&](int ed0, int ed1, vector<int> &path)->void {
+	const auto getPath = [&](int ed0, int ed1, vector<int> &path)->bool {
 		while(true) {
+			if(bfsIdx[ed1] == -bfsID) {
+				auto it = path.end()-2;
+				while(*it != ed1) it -= 2;
+				if(it != path.begin()) path.erase(path.begin(), it);
+				return true;
+			}
 			path.push_back(ed1);
+			bfsIdx[ed1] = -bfsID;
 			path.push_back(ed1 = pred[ed1]);
-			if(ed1 == ed0) return;
+			if(ed1 == ed0) return false;
 			ed1 = getOp(m.opp(ed1>>2), ed1&0b11);
 		}
 	};
 
 	const auto find_cycle = [&](int h, int d)->vector<int> {
 		int ed0 = (h << 2) + d;
-		const int ed0b = m.opp(h) == -1 ? -1 : getOp(m.opp(h), d);
 		vector<int> path;
 		int ed1 = bfs(ed0);
 		if(ed1 == -1) return {};
+		if(getPath(ed0, ed1, path)) return path;
+		const int ed0b = m.opp(h) == -1 ? -1 : getOp(m.opp(h), d);
 		if(ed0b != -1 && ed1 != ed0b) { // End on border
-			getPath(ed0, ed1, path);
 			for(const int ed : path) {
 				add(ed>>2, ed&0b11);
 				computeW(ed>>2);
@@ -168,8 +178,8 @@ vector<vec2i> quantize(const Mesh &m, const CutGraph &cg, const vector<vec2> &uv
 			if(ed1 == -1) return {};
 			if(ed1 == ed0) path.clear();
 			ed0 = ed0b;
+			getPath(ed0, ed1, path);
 		}
-		getPath(ed0, ed1, path);
 		return path;
 	};
 
@@ -191,13 +201,14 @@ vector<vec2i> quantize(const Mesh &m, const CutGraph &cg, const vector<vec2> &uv
 	};
 
 	// Init quantization
-	// /*
 	double scale0 = 1.;
+	const vector<vec2> duv0 = duv;
 	while(true) {
 		for(const int h : m.corners()) {
+			duv[h] = scale0 * duv0[h];
 			const int oh = m.opp(h);
 			if(oh > h) continue;
-			for(const int d : {0, 1}) quv[h][d] = round(scale0 * duv[h][d]);
+			for(const int d : {0, 1}) quv[h][d] = round(duv[h][d]);
 			if(quv[h] == vec2i{0, 0}) {
 				if(abs(duv[h][0]) > abs(duv[h][1])) quv[h][0] = duv[h][0] < 0. ? -1 : 1; 
 				else quv[h][1] = duv[h][1] < 0. ? -1 : 1; 
@@ -253,58 +264,54 @@ vector<vec2i> quantize(const Mesh &m, const CutGraph &cg, const vector<vec2> &uv
 				}
 			}
 		}
-		bool ok = true;
-		for(const int f : m.facets()) if(getDet(m.h(f, 0)) <= 0) {
-			ok = false;
-			break;
+		for(const int f : m.facets()) computeW(m.h(f, 0));
+		int invF = 0;
+		ll mindet = numeric_limits<ll>::max();
+		for(const int f : m.facets()) {
+			if(getDet(m.h(f,0)) <= 0) ++ invF;
+			mindet = min(mindet, getDet(m.h(f,0)));
 		}
-		if(ok) break;
+		cerr << "MINDET " << mindet << endl;
+		double E = getE();
+		const auto applyPath0 = [&](const vector<int> &path, int &invF, double &E)->bool {
+			if(path.empty()) return false;
+			for(const int ed : path) add(ed>>2, ed&3);
+			for(const int ed0 : path) if(getDet(ed0>>2) < mindet) {
+				for(const int ed : path) add(ed>>2, (ed&3)^2);
+				return false;
+			}
+			int invF2 = 0;
+			for(const int f : m.facets()) if(getDet(m.h(f,0)) <= 0) ++ invF2;
+			const double E2 = getE();
+			if(invF2 < invF || (invF2 == invF && E2 < E)) {
+				for(const int ed : path) computeW(ed>>2);
+				invF = invF2;
+				E = E2;
+				return true;
+			}
+			for(const int ed : path) add(ed>>2, (ed&3)^2);
+			return false;
+		};
+		while(true) {
+			bool updt = false;
+			for(const int f : m.facets()) if(getDet(m.h(f, 0)) <= 0) {
+				for(const int h : m.hs(f)) for(const int d : Range(4)) if(getDet(m.h(f, 0)) <= 0 && !has2BeNull[h][d&1] && applyPath0(find_cycle(h, d), invF, E)) {
+					cerr << scale0 << ' ' << invF << ' ' << E << '\n';
+					updt = true;
+					break;
+				}
+			}
+			if(!updt) break;
+		}
+		if(invF == 0) break;
 		scale0 *= sqrt(2.);
 		if(scale0 > 1e3) {
 			cerr << "Scaled snapping failed!!" << endl;
 			exit(1);
 		}
 	}
+	duv = duv0;
 	cerr << "Scale: " << scale0 << endl;
-	// */
-	if(false) {
-	for(const int f : m.facets()) computeW(m.h(f, 0));
-	int invF = m.nfacets();
-	double E = getE();
-	const auto applyPath0 = [&](const vector<int> &path, int &invF, double &E)->bool {
-		if(path.empty()) return false;
-		for(const int ed : path) add(ed>>2, ed&3);
-		for(const int ed0 : path) if(getDet(ed0>>2) < 0) {
-			for(const int ed : path) add(ed>>2, (ed&3)^2);
-			return false;
-		}
-		int invF2 = 0;
-		for(const int f : m.facets()) if(getDet(m.h(f,0)) == 0) ++ invF2;
-		const double E2 = getE();
-		if(invF2 < invF || (invF2 == invF && E2 < E)) {
-			for(const int ed : path) computeW(ed>>2);
-			E = E2;
-			return true;
-		}
-		for(const int ed : path) add(ed>>2, (ed&3)^2);
-		return false;
-	};
-	while(true) {
-		bool updt = false;
-		for(const int f : m.facets()) if(getDet(m.h(f, 0)) == 0) {
-			for(const int h : m.hs(f)) for(const int d : Range(4)) if(getDet(m.h(f, 0)) == 0 && !has2BeNull[h][d&1] && applyPath0(find_cycle(h, d), invF, E)) {
-				cerr << invF << ' ' << E << endl;
-				updt = true;
-				break;
-			}
-		}
-		if(!updt) break;
-	}
-	for(const int f : m.facets()) if(getDet(m.h(f, 0)) == 0) {
-		cerr << "FAIL" << endl;
-		exit(1);
-	}
-	}
 
 	// Check features
 	for(const int h : m.corners()) for(const int d : Range(2)) if(has2BeNull[h][d]) assert(quv[h][d] == 0);

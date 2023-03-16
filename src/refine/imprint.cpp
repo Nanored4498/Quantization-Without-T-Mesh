@@ -110,7 +110,7 @@ vector<int> gather_all_overlapping_triangles(const Mesh &m, int f0, vector<vec2>
 }
 
 void reconnect(Mesh &m, vector<vec2> &uv) {
-@	const double EPS = 1.e-5, EPS2 = EPS*EPS;
+	const double EPS = 1.e-5, EPS2 = EPS*EPS;
 
 	//====================
 	//== MERGE VERTICES ==
