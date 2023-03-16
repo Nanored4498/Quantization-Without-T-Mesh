@@ -110,7 +110,7 @@ vector<int> gather_all_overlapping_triangles(const Mesh &m, int f0, vector<vec2>
 }
 
 void reconnect(Mesh &m, vector<vec2> &uv) {
-	const double EPS = 5.e-6, EPS2 = EPS*EPS;
+	const double EPS = 1.e-5, EPS2 = EPS*EPS;
 
 	//====================
 	//== MERGE VERTICES ==
@@ -201,7 +201,14 @@ void reconnect(Mesh &m, vector<vec2> &uv) {
 					vec3 eh2 = m.geom(h2);
 					const double neh2 = eh2.norm();
 					eh2 /= neh2;
-					if(eh*eh2 > EPS2 - 1.) continue;
+					if(eh*eh2 > EPS2/(min(1., neh)*min(1., neh2)) - 1.) {
+						if(neh < 5e-4 && neh2 < 5e-4) {
+							cerr << eh*eh2 << ' ' << EPS2/(min(1., neh)*min(1., neh2)) - 1. << ' ' << neh << ' ' << neh2 << endl;
+							cerr << m.geom(h) << ' ' << m.geom(h2) << ' ' << m.points[m.from(h)] << ' ' << m.points[m.from(h2)] << ' ' << h << ' ' << h2 << endl;
+							cerr << m.from(h) << ' ' << m.from(h2) << endl;
+						}
+						continue;
+					}
 					if(neh < neh2) {
 						m.points[v2] = .5*(m.points[v2] + m.points[v] - neh*eh2);
 						const double t = neh/neh2;
@@ -225,6 +232,26 @@ void reconnect(Mesh &m, vector<vec2> &uv) {
 			}
 		}
 	}
+	m.compute_opp();
+}
+
+bool check_connectivity(const Mesh &fine, const Mesh &m) {
+	int count = 0;
+	for(const int h : fine.corners()) count += fine.opp(h) == -1;
+	Mesh tmp;
+	for(const int h : m.corners()) {
+		count -= m.opp(h) == -1;
+		if(m.opp(h) != -1) continue;
+		cerr << m.geom(h).norm() << endl;
+		tmp.points.push_back(m.points[m.from(h)]);
+		tmp.points.push_back(m.points[m.to(h)]);
+		tmp.points.push_back(.5 * (m.points[m.to(h)] + m.points[m.from(h)]));
+		for(int i : Range(3)) tmp.h2v.push_back(tmp.points.size()-1-i);
+	}
+	vector<vec2> tmpuv(tmp.ncorners());
+	writeObj("tmp.obj", tmp, tmpuv);
+	cerr << count << endl;
+	return count == 0;
 }
 
 pair<Mesh, vector<vec2>> transfert_coarse_to_fine(const Mesh &fine, const vector<vec2> &f_uv,
@@ -281,5 +308,6 @@ pair<Mesh, vector<vec2>> transfert_coarse_to_fine(const Mesh &fine, const vector
 	m.h2v.resize(m.nverts());
 	iota(m.h2v.begin(), m.h2v.end(), 0);
 	reconnect(m, uv);
+	if(!check_connectivity(fine, m)) cerr << "[Inprinting]: Reconnection failed" << endl;
 	return make_pair(move(m), move(uv));
 }
