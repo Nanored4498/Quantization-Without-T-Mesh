@@ -60,7 +60,7 @@ vec3 bary_coord(const Triangle &tri, const vec2 &P) {
 	return C /= (C[0]+C[1]+C[2]);
 }
 
-vector<int> gather_all_overlapping_triangles(const Mesh &m, int f0, vector<vec2>& uv, const Triangle& tri) {
+vector<int> gather_all_overlapping_triangles(const TriMesh &m, int f0, vector<vec2>& uv, const Triangle& tri) {
 	static vector<bool> visited;
 	if((int) visited.size() < m.nfacets()) visited.resize(m.nfacets(), false);
 	vector<int> faces;
@@ -109,7 +109,7 @@ vector<int> gather_all_overlapping_triangles(const Mesh &m, int f0, vector<vec2>
 	return faces;
 }
 
-void reconnect(Mesh &m, vector<vec2> &uv) {
+void reconnect(TriMesh &m, vector<vec2> &uv) {
 	const double EPS = 1.e-5, EPS2 = EPS*EPS;
 
 	//====================
@@ -153,7 +153,7 @@ void reconnect(Mesh &m, vector<vec2> &uv) {
 		else g[v] = g[g[v]];
 		m.h2v[v] = g[v];
 	}
-	for(const auto [p, v] : ps) m.points[g[v]] = p;
+	for(const auto &[p, v] : ps) m.points[g[v]] = p;
 	m.points.resize(nv);
 
 	//===============================
@@ -202,11 +202,13 @@ void reconnect(Mesh &m, vector<vec2> &uv) {
 					const double neh2 = eh2.norm();
 					eh2 /= neh2;
 					if(eh*eh2 > EPS2/(min(1., neh)*min(1., neh2)) - 1.) {
+						/*
 						if(neh < 5e-4 && neh2 < 5e-4) {
 							cerr << eh*eh2 << ' ' << EPS2/(min(1., neh)*min(1., neh2)) - 1. << ' ' << neh << ' ' << neh2 << endl;
 							cerr << m.geom(h) << ' ' << m.geom(h2) << ' ' << m.points[m.from(h)] << ' ' << m.points[m.from(h2)] << ' ' << h << ' ' << h2 << endl;
 							cerr << m.from(h) << ' ' << m.from(h2) << endl;
 						}
+						*/
 						continue;
 					}
 					if(neh < neh2) {
@@ -235,29 +237,33 @@ void reconnect(Mesh &m, vector<vec2> &uv) {
 	m.compute_opp();
 }
 
-bool check_connectivity(const Mesh &fine, const Mesh &m) {
+bool check_connectivity(const TriMesh &fine, const TriMesh &m) {
 	int count = 0;
 	for(const int h : fine.corners()) count += fine.opp(h) == -1;
-	Mesh tmp;
+	// Mesh tmp;
 	for(const int h : m.corners()) {
 		count -= m.opp(h) == -1;
+		/*
 		if(m.opp(h) != -1) continue;
 		cerr << m.geom(h).norm() << endl;
 		tmp.points.push_back(m.points[m.from(h)]);
 		tmp.points.push_back(m.points[m.to(h)]);
 		tmp.points.push_back(.5 * (m.points[m.to(h)] + m.points[m.from(h)]));
 		for(int i : Range(3)) tmp.h2v.push_back(tmp.points.size()-1-i);
+		*/
 	}
+	/*
 	vector<vec2> tmpuv(tmp.ncorners());
 	writeObj("tmp.obj", tmp, tmpuv);
 	cerr << count << endl;
+	*/
 	return count == 0;
 }
 
-pair<Mesh, vector<vec2>> transfert_coarse_to_fine(const Mesh &fine, const vector<vec2> &f_uv,
-													const Mesh &coarse, const vector<vec2> &c_uv, const vector<vec2> &c_uv2,
+pair<TriMesh, vector<vec2>> transfert_coarse_to_fine(const TriMesh &fine, const vector<vec2> &f_uv,
+													const TriMesh &coarse, const vector<vec2> &c_uv, const vector<vec2> &c_uv2,
 													const vector<int> &c2f) {
-	Mesh m;
+	TriMesh m;
 	vector<vec2> uv, fuv = f_uv;
 	for(const int fc : coarse.facets()) {
 		const Triangle tri = { c_uv[coarse.h(fc, 0)], c_uv[coarse.h(fc, 1)], c_uv[coarse.h(fc, 2)] };
@@ -271,9 +277,9 @@ pair<Mesh, vector<vec2>> transfert_coarse_to_fine(const Mesh &fine, const vector
 			
 				vector<int> subset = gather_all_overlapping_triangles(fine, fine.f(h), fuv, tri);
 
-				if(find_if_not(Range(3).begin(), Range(3).end(), [&](const int i) {
-					return find_if(subset.begin(), subset.end(), [&](const int f) {
-						return find_if(m.hs(f).begin(), m.hs(f).end(), [&](const int e) {
+				if(ranges::find_if_not(Range(3), [&](const int i) {
+					return ranges::find_if(subset, [&](const int f) {
+						return ranges::find_if(m.hs(f), [&](const int e) {
 							return c2f[coarse.v(fc, i)] == fine.from(e) && (tri[i] - fuv[e]).norm2() < 1e-10;
 						}) != m.hs(f).end();
 					}) != subset.end();
@@ -302,12 +308,12 @@ pair<Mesh, vector<vec2>> transfert_coarse_to_fine(const Mesh &fine, const vector
 			}
 			if(done_with_fc) break;
 		}
-		if(!done_with_fc) cerr << "[Inprinting]: Failed to inprint coarse facet " << fc << endl;
+		if(!done_with_fc) cerr << "[Imprinting]: Failed to inprint coarse facet " << fc << endl;
 	}
 
 	m.h2v.resize(m.nverts());
 	iota(m.h2v.begin(), m.h2v.end(), 0);
 	reconnect(m, uv);
-	if(!check_connectivity(fine, m)) cerr << "[Inprinting]: Reconnection failed" << endl;
+	if(!check_connectivity(fine, m)) cerr << "[Imprinting]: Reconnection failed" << endl;
 	return make_pair(move(m), move(uv));
 }

@@ -53,7 +53,7 @@ private:
 //== Re-embeding function ==
 //==========================
 
-void ES(const Mesh &m, const vector<vec2> &U, const ReductionMatrix &M, vector<double> &x, const double lambda=.05, const double delta=1.e-9) {
+void ES(const TriMesh &m, const vector<vec2> &U, const ReductionMatrix &M, vector<double> &x, const double lambda=.05, const double delta=1.e-9) {
 	vector<array<ReductionMatrix::Row, 4>> Jreduc(m.nfacets());
 	vector<double> areas(m.nfacets());
 	SymetricSystem SS(x.size(), 1e-6);
@@ -157,7 +157,7 @@ void ES(const Mesh &m, const vector<vec2> &U, const ReductionMatrix &M, vector<d
 	}
 }
 
-void ES2(const Mesh &m, const vector<vec2> &U, const ReductionMatrix &M, vector<double> &x, const double lambda=.05, const double delta=1.e-9) {
+void ES2(const TriMesh &m, const vector<vec2> &U, const ReductionMatrix &M, vector<double> &x, const double lambda=.05, const double delta=1.e-9) {
 	vector<array<ReductionMatrix::Row, 4>> Jreduc(m.nfacets());
 	vector<double> areas(m.nfacets());
 	double eps2 = 1e9;
@@ -289,8 +289,8 @@ void ES2(const Mesh &m, const vector<vec2> &U, const ReductionMatrix &M, vector<
 	}
 }
 
-vector<vec2> reembed(const Mesh &m, const vector<vec2> &uv, const CutGraph &cg, const vector<bool> &feature,
-							const Mesh &qm, const vector<vec2> &quv, const CutGraph &qcg, const vector<bool> &qfeature,
+vector<vec2> reembed(const TriMesh &m, const vector<vec2> &uv, const CutGraph &cg, const vector<bool> &feature,
+							const TriMesh &qm, const vector<vec2> &quv, const CutGraph &qcg, const vector<bool> &qfeature,
 							const SparseMatrix &D) {
 	// Create system
 	ReductionMatrix M(2 * m.ncorners());

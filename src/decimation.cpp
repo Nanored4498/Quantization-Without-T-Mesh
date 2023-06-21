@@ -12,7 +12,7 @@
 
 using namespace std;
 
-void makeDelaunay(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature, SparseMatrix &D) {
+void makeDelaunay(TriMesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature, SparseMatrix &D) {
 	// Create a queue containing all haf-edges
 	vector<int> Q(m.ncorners()); iota(Q.begin(), Q.end(), 0);
 	vector<bool> inQ(m.ncorners(), true);
@@ -41,7 +41,7 @@ void makeDelaunay(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature
 		const int c = m.from(ph), d = m.from(ph2);
 		if(c == d) continue; // Can't create flipped edge
 		const auto existsHalfEdge = [&](int a, int b)->bool {
-			return find_if(m.one_ring(a).begin(), m.one_ring(a).end(), [&](int h) { return m.to(h) == b; }) != m.one_ring(a).end();
+			return ranges::find_if(m.one_ring(a), [&](int h) { return m.to(h) == b; }) != TriMesh::OneRing::end();
 		};
 		if(existsHalfEdge(c, d) || existsHalfEdge(d, c)) continue; // Flipped edge already exist
 
@@ -108,7 +108,7 @@ void makeDelaunay(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature
 	}
 }
 
-bool collapse(Mesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature, SparseMatrix &D, vector<int> &c2f) {
+bool collapse(TriMesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature, SparseMatrix &D, vector<int> &c2f) {
 	vector<bool> to_kill_v(m.nverts(), false);
 	vector<bool> to_kill_f(m.nfacets(), false);
 	vector<double> score(m.ncorners(), 0);

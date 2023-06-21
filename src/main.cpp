@@ -30,6 +30,10 @@ enum OUTPUT {
 	REEMBED
 };
 
+#include "tmesh.h"
+#include "quad_extract.h"
+#include <iomanip>
+
 int main(int argc, const char* argv[]) {
 	// Read arguments
 	if(argc < 2) {
@@ -57,7 +61,7 @@ int main(int argc, const char* argv[]) {
 	}
 
 	// Read input
-	auto [m, seamless, feature] = readObj(argv[argc-1]);
+	auto [m, seamless, feature] = readObj<3>(argv[argc-1]);
 	cout << "INPUT: \t" << m.nverts() << " verts \t" << m.nfacets() << " facets" << endl; 
 	if(scale == -1) {
 		double surface_area = 0.;
@@ -76,6 +80,10 @@ int main(int argc, const char* argv[]) {
 			cerr << "[ERROR] The input is not valid! Facet " << f << " has negative det." << endl;
 			return 1;
 		}
+
+	// tmesh(m, seamless);
+	// // for(int i = 12; i < 67; ++i) tmesh(m, seamless, i);
+	// exit(0);
 
 	// Get cut graph
 	CutGraph cg = compute_cut_graph(m, seamless);
@@ -130,12 +138,15 @@ int main(int argc, const char* argv[]) {
 		writeObj(out_name, m, quv, feature);
 		break;
 	case IMPRINT: {
-		cerr << "IMPRINTING..." << endl;
+		cout << "IMPRINTING..." << endl;
 		const auto [fineQ, uvQ] = transfert_coarse_to_fine(fine, f_uv, m, seamless, quv, c2f);
 		writeObj(out_name, fineQ, uvQ);
+		QuadMesh qm = extract_quads(fineQ, uvQ);
+		smooth_quads(qm, fine);
+		writeObj(out_name, qm);
 		break;
 	} case REEMBED: {
-		cerr << "RE-EMBEDING..." << endl;
+		cout << "RE-EMBEDING..." << endl;
 		const vector<vec2> U = reembed(fine, f_uv, f_cg, f_feature, m, quv, cg, feature, D);
 		writeObj(out_name, fine, U, f_feature);
 		break;

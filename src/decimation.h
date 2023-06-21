@@ -8,6 +8,6 @@
 #include "cut_graph.h"
 #include "matrix.h"
 
-void makeDelaunay(Mesh &m, CutGraph &cg, std::vector<vec2> &uv, std::vector<bool> &feature, SparseMatrix &D);
+void makeDelaunay(TriMesh &m, CutGraph &cg, std::vector<vec2> &uv, std::vector<bool> &feature, SparseMatrix &D);
 
-bool collapse(Mesh &m, CutGraph &cg, std::vector<vec2> &uv, std::vector<bool> &feature, SparseMatrix &D, std::vector<int> &c2f);
+bool collapse(TriMesh &m, CutGraph &cg, std::vector<vec2> &uv, std::vector<bool> &feature, SparseMatrix &D, std::vector<int> &c2f);

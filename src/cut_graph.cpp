@@ -8,7 +8,7 @@
 
 using namespace std;
 
-CutGraph compute_cut_graph(const Mesh &m, vector<vec2> &uv) {
+CutGraph compute_cut_graph(const TriMesh &m, vector<vec2> &uv) {
 	CutGraph cg(m);
 	vector<bool> seen(m.nfacets(), false);
 	vector<int> Qring;
@@ -80,11 +80,16 @@ vec2b CutGraph::getHas2BeInt(const vector<vec2> &uv, const std::vector<bool> &fe
 	vec2b c(false, false);
 	int dim =  0;
 	for(const int h : m.one_ring(v)) {
-		for(const int h : {h, m.prev(h)}) if(feature[h]) {
+		if(feature[h]) {
 			const vec2 a = uv[m.next(h)] - uv[h];
 			c[dim ^ int(abs(a.y) < abs(a.x))] = true;
 		}
-		dim ^= jump[m.prev(h)]&1;
+		const int ph = m.prev(h);
+		if(m.opp(ph) == -1) {
+			const vec2 a = uv[ph] - uv[h];
+			c[dim ^ int(abs(a.y) < abs(a.x))] = true;
+		}
+		dim ^= jump[ph]&1;
 	}
 	return c;
 }
