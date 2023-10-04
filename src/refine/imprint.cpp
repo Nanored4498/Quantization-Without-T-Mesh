@@ -263,6 +263,30 @@ bool check_connectivity(const TriMesh &fine, const TriMesh &m) {
 pair<TriMesh, vector<vec2>> transfert_coarse_to_fine(const TriMesh &fine, const vector<vec2> &f_uv,
 													const TriMesh &coarse, const vector<vec2> &c_uv, const vector<vec2> &c_uv2,
 													const vector<int> &c2f) {
+	
+	if(false) {
+	TriMesh m = fine;
+	vector<vec2> uv = f_uv;
+	const double EPS = 1e-7;
+	for(const int hc : coarse.corners()) if(coarse.opp(hc) > hc) {
+		const int vc = coarse.from(hc);
+		const int v = c2f[vc];
+		for(const int h : fine.one_ring(v)) {
+			for(const int e : {fine.next(h), fine.prev(h)}) uv[e] -= uv[h];
+			uv[h] = vec2(0., 0.);
+			for([[maybe_unused]] const int rot : Range(4)) {
+				for(const int e : {fine.next(h), fine.prev(h)}) uv[e].rotate90(1); 
+				vec2 dir = c_uv[coarse.next(hc)] - c_uv[hc];
+				const vec2 ortho_dir = vec2(dir).normalize().rotate90(1);
+				const double pa = ortho_dir * uv[fine.next(h)]; 
+				const double pb = ortho_dir * uv[fine.prev(h)]; 
+				if(abs(pa) > EPS && abs(pb) > EPS && (pa > 0.) == (pb > 0.)) continue;
+				
+			}
+		}
+	}
+	}
+
 	TriMesh m;
 	vector<vec2> uv, fuv = f_uv;
 	for(const int fc : coarse.facets()) {

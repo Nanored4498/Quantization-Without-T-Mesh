@@ -309,6 +309,7 @@ vector<vec2i> quantize(const TriMesh &m, const CutGraph &cg, const vector<vec2> 
 		for(const int f : m.facets()) computeW(m.h(f, 0));
 		ll invF = 0;
 		for(const int f : m.facets()) invF += max(0LL, 1LL-getDet(m.h(f,0)));
+		/*
 		double E = getE();
 		const auto applyPath0 = [&](const vector<int> &path, ll &invF, double &E)->bool {
 			if(path.empty()) return false;
@@ -339,6 +340,7 @@ vector<vec2i> quantize(const TriMesh &m, const CutGraph &cg, const vector<vec2> 
 			}
 		}
 		if(countBetter%100 != 0) cout << endl;
+		*/
 		if(invF == 0) break;
 		scale0 *= sqrt(2.);
 		if(scale0 > 1e3) {
