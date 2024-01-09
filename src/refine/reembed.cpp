@@ -7,6 +7,7 @@
 #include "cgls.h"
 
 #include <array>
+#include <cstdint>
 
 using namespace std;
 
