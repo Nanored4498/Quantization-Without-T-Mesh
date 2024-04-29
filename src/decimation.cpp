@@ -198,7 +198,7 @@ bool collapse(TriMesh &m, CutGraph &cg, vector<vec2> &uv, vector<bool> &feature,
 	for(const int v : m.verts()) if(!isinf(minArea[v] = getMinArea(v)))
 		for(const int h : m.one_ring(v)) if(!isinf(score[h] = getScore(h)))
 			initQ.emplace_back(score[h], h);
-	priority_queue<QEl, std::vector<QEl>, greater<QEl>> Q(greater<QEl>(), move(initQ));
+	priority_queue<QEl, std::vector<QEl>, greater<QEl>> Q(greater<QEl>(), std::move(initQ));
 
 	// Did any collapse occur
 	bool answer = false;

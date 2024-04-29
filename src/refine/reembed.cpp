@@ -459,5 +459,5 @@ void ReductionMatrix::addEquality(Row &e) {
 		a *= mul;
 		if(i != ONE) refSize[i] += refSize[ind];
 	}
-	_rows[ind] = move(e);
+	_rows[ind] = std::move(e);
 }

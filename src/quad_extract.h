@@ -93,8 +93,8 @@ QuadMesh extract_quads(const TriMesh &m, const vector<vec2> &uv) {
 				pts.push_back(m.points[m.h2v[h0]] * c[0] + m.points[m.h2v[h0+1]] * c[1] + m.points[m.h2v[h0+2]] * c[2]);
 				rmh.push_back(true);
 				const vec2 dp = poly[(i+1)%poly.size()] - poly[i];
-				if(abs(dp.x) < 1e-8 && abs(poly[i].x - round(poly[i].x) < 1e-8)) rmh.back() = false;
-				if(abs(dp.y) < 1e-8 && abs(poly[i].y - round(poly[i].y) < 1e-8)) rmh.back() = false;
+				if(abs(dp.x) < 1e-8 && abs(poly[i].x - round(poly[i].x)) < 1e-8) rmh.back() = false;
+				if(abs(dp.y) < 1e-8 && abs(poly[i].y - round(poly[i].y)) < 1e-8) rmh.back() = false;
 			}
 			nxt.back() = h1;
 		}
@@ -113,7 +113,7 @@ QuadMesh extract_quads(const TriMesh &m, const vector<vec2> &uv) {
 		const int u = it->second;
 		auto node = ps.extract(it);
 		node.key() = (pts[v] - g[u] * node.key()) / (1 - g[u]);
-		ps.insert(++it, move(node));
+		ps.insert(++it, std::move(node));
 		g[v] = u;
 		-- g[u];
 	};
@@ -172,7 +172,7 @@ QuadMesh extract_quads(const TriMesh &m, const vector<vec2> &uv) {
 	nxt.resize(nv);
 	rmh.resize(nv);
 
-	{
+	if(false) {
 	vector<bool> seenh(h2v.size(), false);
 	ofstream out("out.obj");
 	out << setprecision(numeric_limits<double>::max_digits10);
@@ -213,7 +213,7 @@ QuadMesh extract_quads(const TriMesh &m, const vector<vec2> &uv) {
 	}
 
 
-	{
+	if(false){
 	vector<bool> seenh(h2v.size(), false);
 	ofstream out("out.obj");
 	out << setprecision(numeric_limits<double>::max_digits10);
@@ -301,7 +301,7 @@ QuadMesh extract_quads(const TriMesh &m, const vector<vec2> &uv) {
 
 	QuadMesh qm;
 	vector<bool> seenh(h2v.size(), false);
-	qm.points = move(pts);
+	qm.points = std::move(pts);
 	for(int h : Range(h2v.size())) if(!seenh[h] && !rmh[h]) {
 		const size_t s0 = qm.h2v.size();
 		while(!seenh[h]) {
@@ -338,7 +338,6 @@ void smooth_quads(QuadMesh &m, [[maybe_unused]] const TriMesh &m0) {
 				mean += area * g;
 			}
 			m.points[v] = bvh.project((5.*m.points[v] + mean / tot_area) / 6.);
-			// m.points[v] = mean / tot_area;
 		}
 	}
 }

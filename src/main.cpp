@@ -194,12 +194,16 @@ int main(int argc, const char* argv[]) {
 		// cout << "QUAD EXTRACTION..." << endl;
 		// QuadMesh qm = extract_quads(fineQ, uvQ);
 		// smooth_quads(qm, fine);
-		// writeObj(out_name, qm);
+		// writeObj("quads.obj", qm);
 		break;
 	} case REEMBED: {
 		cout << "RE-EMBEDING..." << endl;
 		const vector<vec2> U = reembed(fine, f_uv, f_cg, f_feature, m, quv, cg, feature, D);
 		writeObj(out_name, fine, U, f_feature);
+		// cout << "QUAD EXTRACTION..." << endl;
+		// QuadMesh qm = extract_quads(fine, U);
+		// smooth_quads(qm, fine);
+		// writeObj("quads.obj", qm);
 		break;
 	}
 	}

@@ -18,8 +18,8 @@ struct SparseVector : std::vector<std::pair<int, T>> {
 
 	SparseVector operator+(const SparseVector &v) const;
 	SparseVector operator-(const SparseVector &v) const;
-	inline SparseVector& operator+=(const SparseVector &v) { return *this = move(*this+v); }
-	inline SparseVector& operator-=(const SparseVector &v) { return *this = move(*this-v); }
+	inline SparseVector& operator+=(const SparseVector &v) { return *this = std::move(*this+v); }
+	inline SparseVector& operator-=(const SparseVector &v) { return *this = std::move(*this-v); }
 	SparseVector operator-() const;
 	SparseVector operator*(T a) const;
 	inline friend SparseVector operator*(T a, const SparseVector &v) { return v * a; } 
@@ -95,7 +95,7 @@ SparseVector<T> SparseVector<T>::operator-(const SparseVector &r) const {
 	auto i = begin(), j = r.begin();
 	while(i != end() && j != r.end()) {
 		if(i->first < j->first) s.push_back(*(i++));
-		else if(i->first > j->first) s.emplace_back(move(neg(*(j++))));
+		else if(i->first > j->first) s.emplace_back(std::move(neg(*(j++))));
 		else {
 			const T v = i->second - j->second;
 			if(!isNull(v)) s.emplace_back(i->first, v);

@@ -5,8 +5,8 @@
 #pragma once
 
 #if !defined(__SSE2__) && !defined(__x86_64__) && !defined(__amd64) && !defined(_M_AMD64) && !defined(_M_X64)
-#error SSE2 support is required
-#endif
+#include "vectorize_arm.h"
+#else
 
 #include <new>
 #include <cstdint>
@@ -64,7 +64,7 @@ public:
 	inline void store(double *x, const bool aligned=false) const { if(aligned) _mm_store_pd(x, xmm); else _mm_storeu_pd(x, xmm); }
 
 	inline double sum() const {
-	#if defined(__AVX__) || TRUE
+	#if defined(__AVX__) || 1
 		return _mm_cvtsd_f64(_mm_add_pd(xmm, _mm_unpackhi_pd(xmm, xmm)));
 	#else // In SEE Shuffle has an additional port at the cost of one more instruction byte
 		return _mm_cvtsd_f64(_mm_add_pd(xmm, _mm_shuffle_pd(xmm, xmm, 0b01)));
@@ -223,5 +223,7 @@ public:
 	inline friend v4d fnma(const v4d &a, const v4d &b, const v4d &c) { return c - a * b; }
 	#endif
 };
+
+#endif
 
 #endif

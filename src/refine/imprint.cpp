@@ -126,7 +126,7 @@ void reconnect(TriMesh &m, vector<vec2> &uv) {
 		auto node = ps.extract(it);
 		node.key() = (m.points[v] - g[u] * node.key()) / (1 - g[u]);
 		auto nit = it; ++nit;
-		ps.insert(nit, move(node));
+		ps.insert(nit, std::move(node));
 		g[v] = u;
 		-- g[u];
 	};
@@ -339,5 +339,5 @@ pair<TriMesh, vector<vec2>> transfert_coarse_to_fine(const TriMesh &fine, const 
 	iota(m.h2v.begin(), m.h2v.end(), 0);
 	reconnect(m, uv);
 	if(!check_connectivity(fine, m)) cerr << "[Imprinting]: Reconnection failed" << endl;
-	return make_pair(move(m), move(uv));
+	return make_pair(std::move(m), std::move(uv));
 }
