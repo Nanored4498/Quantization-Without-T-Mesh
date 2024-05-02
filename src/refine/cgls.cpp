@@ -60,16 +60,11 @@ void SymetricSystem::precondion() {
 
 void LeastSquareSystem::addRow(double rhs) {
 	for(const auto &[i, ai] : row) {
-		for(const auto &[j, aj] : row) if(i <= j) {
-			const double a = ai*aj;
-			if(i == j) {
-				P[i] += a;
-				continue;
-			}
+		for(const auto &[j, aj] : row) if(i < j) {
 			const auto it = find_if(A[i].begin(), A[i].end(), [j=j](const auto &c){ return c.first == j; });
-			if(it == A[i].end()) A[i].emplace_back(j, a);
-			else it->second += a;
-		}
+			if(it == A[i].end()) A[i].emplace_back(j, ai*aj);
+			else it->second += ai*aj;
+		} else if(i == j) P[i] += ai*aj;
 		b[i] += rhs * ai;
 	}
 	row.clear();
