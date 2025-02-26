@@ -63,53 +63,6 @@ int main(int argc, const char* argv[]) {
 	// Read input
 	auto [m, seamless, feature] = readObj<3>(argv[argc-1]);
 
-	if(false) {
-		auto cg = compute_cut_graph(m, seamless);
-		// for(const int f : m.facets()) {
-		// 	const vec2 o(m.points[m.from(3*f)].x, m.points[m.from(3*f)].y);
-		// 	const mat2 ET(vec2(m.points[m.from(3*f+1)].x, m.points[m.from(3*f+1)].y) - o,
-		// 			vec2(m.points[m.from(3*f+2)].x, m.points[m.from(3*f+2)].y) - o);
-		// 	const mat2 E(vec2(ET(0,0), ET(1,0)), vec2(ET(0,1), ET(1,1)));
-		// 	const mat2 iE = E.inv();
-		// 	const vec2 ux(seamless[3*f+1].x - seamless[3*f].x, seamless[3*f+2].x - seamless[3*f].x);
-		// 	const vec2 uy(seamless[3*f+1].y - seamless[3*f].y, seamless[3*f+2].y - seamless[3*f].y);
-		// 	vec2 gx = iE * ux, gy = iE * uy;
-		// 	// cerr << E << "   " << iE << "    " << vec2(seamless[m.from(3*f+1)].x - seamless[m.from(3*f)].x,
-		// 	// 							seamless[m.from(3*f+2)].x - seamless[m.from(3*f)].x) << "    " << gx << endl;
-		// 	// cerr << E * gx << "  " << vec2(seamless[m.from(3*f+1)].x - seamless[m.from(3*f)].x,
-		// 	// 							seamless[m.from(3*f+2)].x - seamless[m.from(3*f)].x) << endl;
-		// 	// if(o.x > .1 || o.y > .1) continue;
-		// 	// cerr << o << endl;
-		// 	// cerr << E << endl;
-		// 	// cerr << ux << ' ' << uy << endl;
-		// 	// cerr << gx << ' ' << gy << endl;
-		// 	// cerr << E*gx << ' ' << E*gy << endl;
-		// 	// cerr << E(0,0)*gx.x + E(0,1)*gx.y << endl;
-		// 	// cerr << E(1,0)*gx.x + E(1,1)*gx.y << endl;
-		// 	gx.normalize() *= 0.26;
-		// 	gy.normalize() *= 0.26;
-		// 	const vec3 b = (m.points[m.from(3*f+0)] + m.points[m.from(3*f+1)] + m.points[m.from(3*f+2)]) / 3;
-		// 	cout << "v " << b.x << ' ' << b.y << " 0\n";
-		// 	// cout << "v " << b.x+gx.x << ' ' << b.y+gx.y << " 0\n";
-		// 	cout << "v " << b.x+gy.x << ' ' << b.y+gy.y << " 0\n";
-		// 	cout << "l " << 2*f+1 << ' ' << 2*f+2 << endl;
-		// }
-		for(const int v : m.verts()) {
-			if(cg.isSingularity(v)) cout << "v " << m.points[v].x << ' ' << m.points[v].y << endl;
-		}
-		// int v = 1;
-		// for(const int h : m.corners()) {
-		// 	// cerr << cg.jump[h] << endl;
-		// 	if(cg.isCut[h]) {
-		// 		cout << "v " << m.points[m.from(h)].x << ' ' << m.points[m.from(h)].y << endl;
-		// 		cout << "v " << m.points[m.to(h)].x << ' ' << m.points[m.to(h)].y << endl;
-		// 		cout << "l " << (v) << ' ' << (v+1) << endl;
-		// 		v += 2;
-		// 	}
-		// }
-		exit(0);
-	}
-
 	cout << "INPUT: \t" << m.nverts() << " verts \t" << m.nfacets() << " facets" << endl;
 	if(scale == -1) {
 		double surface_area = 0.;
